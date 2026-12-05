@@ -1,0 +1,129 @@
+{
+  "packs": {
+    "core": {
+      "title": "ทุกบทบาท: ทำงานร่วมกัน ส่งต่องาน ตั้งค่าโครงการแบบถามทีละข้อ Role และสิทธิ์ และอ่านข้อมูล NetSuite ผ่าน Connector",
+      "skills": [
+        "netsuite-team-collab",
+        "grill-me",
+        "netsuite-custom-role-xml",
+        "netsuite-ai-connector-instructions"
+      ]
+    },
+    "dev": {
+      "title": "TC และ DEV: มาตรฐานพัฒนา iCE, SDF, SuiteScript",
+      "skills": [
+        "netsuite-ice-dev-standard",
+        "netsuite-sdf-safe-guide",
+        "netsuite-suitescript-records-reference",
+        "netsuite-suitescript-upgrade",
+        "netsuite-sdf-project-documentation"
+      ]
+    },
+    "consult": {
+      "title": "FC และ PM: ทำ Slide เอกสาร และ Diagram",
+      "skills": [
+        "slide-studio",
+        "thai-humanizer",
+        "diagram-design"
+      ]
+    }
+  },
+  "skills": {
+    "netsuite-team-collab": {
+      "source": "self"
+    },
+    "grill-me": {
+      "source": "github",
+      "repo": "mattpocock/skills",
+      "path": "skills/productivity/grill-me",
+      "license": "LICENSE"
+    },
+    "netsuite-ice-dev-standard": {
+      "source": "master",
+      "path": "../netsuite-ice-dev-standard",
+      "python": {
+        "openpyxl": "openpyxl",
+        "PIL": "pillow"
+      }
+    },
+    "netsuite-custom-role-xml": {
+      "source": "github",
+      "repo": "owh-hwo/netsuite-custom-role",
+      "path": ".",
+      "license": "LICENSE",
+      "fallback": "../netsuite-custom-role-xml"
+    },
+    "netsuite-ai-connector-instructions": {
+      "source": "github",
+      "repo": "oracle/netsuite-suitecloud-sdk",
+      "path": "packages/agent-skills/netsuite-ai-connector-instructions",
+      "license": "LICENSE.txt",
+      "fallback": "../netsuite-ai-connector-instructions"
+    },
+    "netsuite-sdf-safe-guide": {
+      "source": "github",
+      "repo": "oracle/netsuite-suitecloud-sdk",
+      "path": "packages/agent-skills/netsuite-sdf-safe-guide",
+      "license": "LICENSE.txt",
+      "fallback": "../netsuite-sdf-safe-guide"
+    },
+    "netsuite-suitescript-records-reference": {
+      "source": "github",
+      "repo": "oracle/netsuite-suitecloud-sdk",
+      "path": "packages/agent-skills/netsuite-suitescript-records-reference",
+      "license": "LICENSE.txt",
+      "fallback": "../netsuite-suitescript-records-reference"
+    },
+    "netsuite-suitescript-upgrade": {
+      "source": "github",
+      "repo": "oracle/netsuite-suitecloud-sdk",
+      "path": "packages/agent-skills/netsuite-suitescript-upgrade",
+      "license": "LICENSE.txt",
+      "fallback": "../netsuite-suitescript-upgrade"
+    },
+    "netsuite-sdf-project-documentation": {
+      "source": "github",
+      "repo": "oracle/netsuite-suitecloud-sdk",
+      "path": "packages/agent-skills/netsuite-sdf-project-documentation",
+      "license": "LICENSE.txt",
+      "fallback": "../netsuite-sdf-project-documentation"
+    },
+    "slide-studio": {
+      "source": "github",
+      "repo": "owh-hwo/slide-studio-skill",
+      "path": "slide-studio",
+      "license": "LICENSE",
+      "python": {
+        "pptx": "python-pptx",
+        "PIL": "pillow",
+        "pypdf": "pypdf",
+        "pypdfium2": "pypdfium2"
+      },
+      "chrome": true
+    },
+    "thai-humanizer": {
+      "source": "github",
+      "repo": "owh-hwo/thai-humanizer",
+      "path": "skills/thai-humanizer",
+      "license": "LICENSE",
+      "python_optional": {
+        "pythainlp": "pythainlp>=5.0"
+      },
+      "skip_if_plugin": "thai-humanizer"
+    },
+    "diagram-design": {
+      "source": "github",
+      "repo": "cathrynlavery/diagram-design",
+      "path": "skills/diagram-design",
+      "license": "LICENSE",
+      "python": {
+        "playwright": "playwright"
+      },
+      "post_install_hint": "python3 -m playwright install chromium",
+      "skip_if_plugin": "diagram-design"
+    }
+  },
+  "replaced": {
+    "netsuite-sdf-roles-and-permissions": "รวมเข้า netsuite-custom-role-xml แล้ว ไม่ต้องติดตั้ง ถ้ามีอยู่ให้ถอดออกเพื่อไม่ให้ทำงานซ้อนกัน"
+  }
+}

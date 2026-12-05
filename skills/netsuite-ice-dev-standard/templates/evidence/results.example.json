@@ -1,0 +1,78 @@
+{
+  "schema": "nsdev-evidence/1",
+  "work_id": "REQ-012",
+  "script_ids": ["customscript_xcust_ue_so_approve"],
+  "program_name": "xcust_ue_so_approve.js",
+  "customer": "ACME",
+  "account_alias": "SB1",
+  "account_is_sandbox": true,
+  "sandbox_checked_from": "PROJECT.md ข้อ 2",
+  "pic": "DAN",
+  "test_date": "2026-12-04",
+  "plan_approved_by": "DAN",
+  "plan_approved_at": "2026-12-04T09:30",
+  "upgraded_from": null,
+  "unit_test": {},
+  "cases": [
+    {
+      "no": 1,
+      "title": "สร้าง Sales Order ยอดเกินวงเงิน ระบบตั้งสถานะรออนุมัติชั้นที่ 1",
+      "kind": "positive",
+      "source": "Functional Spec REQ-012 Acceptance Criteria ข้อ 1",
+      "ui_facing": false,
+      "steps": ["สร้าง Sales Order ลูกค้า 1427 ยอด 150,000.00 memo TEST REQ-012", "บันทึก"],
+      "expected": "custbody_xcust_appr_level = 1 และสถานะ Pending Approval",
+      "actual": "custbody_xcust_appr_level = 1 และสถานะ Pending Approval",
+      "status": "PASS",
+      "issue": "",
+      "root_cause": "",
+      "solution": "",
+      "executed_at": "2026-12-04T10:05",
+      "evidence": {
+        "records": [
+          {"type": "salesorder", "id": "30929", "action": "created", "test_marker": "memo = TEST REQ-012", "note": ""}
+        ],
+        "fields": [
+          {"record": "salesorder 30929", "field": "custbody_xcust_appr_level", "before": "", "after": "1"},
+          {"record": "salesorder 30929", "field": "status", "before": "", "after": "Pending Approval"}
+        ],
+        "queries": [
+          {
+            "sql": "SELECT t.id, t.tranid, t.custbody_xcust_appr_level, BUILTIN.DF(t.status) AS status\nFROM transaction t\nWHERE t.id = 30929",
+            "columns": ["id", "tranid", "custbody_xcust_appr_level", "status"],
+            "rows": [[30929, "SO-000123", 1, "Sales Order : Pending Approval"]],
+            "row_count": 1
+          }
+        ],
+        "logs": [
+          {"time": "2026-12-04 10:05:12", "level": "AUDIT", "title": "xcust_ue_so_approve.beforeSubmit", "details": "level=1 total=150000"}
+        ],
+        "screenshots": [],
+        "notes": ""
+      }
+    },
+    {
+      "no": 2,
+      "title": "แก้ Sales Order ที่อนุมัติแล้วโดยไม่เปลี่ยนยอด ระบบไม่ตั้งสถานะใหม่",
+      "kind": "negative",
+      "source": "Technical Design REQ-012 ข้อ 4.2",
+      "ui_facing": false,
+      "steps": ["เปิด Sales Order 30929 แก้ memo", "บันทึก"],
+      "expected": "custbody_xcust_appr_level คงเดิม",
+      "actual": "custbody_xcust_appr_level ถูกตั้งกลับเป็น 1",
+      "status": "KNOWN_ISSUE",
+      "issue": "ระดับอนุมัติถูกตั้งใหม่เมื่อแก้ memo จะแก้ในรอบถัดไปภายใต้ ISSUE-021",
+      "root_cause": "เปรียบเทียบยอดเดิมกับยอดใหม่ด้วยชนิดข้อมูลต่างกัน",
+      "solution": "",
+      "executed_at": "2026-12-04T10:20",
+      "evidence": {
+        "records": [{"type": "salesorder", "id": "30929", "action": "updated", "test_marker": "memo = TEST REQ-012", "note": ""}],
+        "fields": [{"record": "salesorder 30929", "field": "custbody_xcust_appr_level", "before": "2", "after": "1"}],
+        "queries": [],
+        "logs": [],
+        "screenshots": [],
+        "notes": ""
+      }
+    }
+  ]
+}

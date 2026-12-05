@@ -1,0 +1,10 @@
+ * Script ID   : {{SCRIPT_ID}}
+ * File        : {{FILE}}
+ * Work ID     : {{WORK}}
+ * Customer    : {{CUSTOMER}}
+ * Author      : {{AUTHOR_CODE}} ({{AUTHOR_NAME}})
+ * Description : {{DESC}}
+ *
+ * Revision History
+ * Date       | Author | Work ID | Change
+ * {{DATE}} | {{AUTHOR_CODE}} | {{WORK}} | {{CHANGE}}

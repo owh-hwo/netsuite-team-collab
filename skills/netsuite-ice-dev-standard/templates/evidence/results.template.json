@@ -1,0 +1,41 @@
+{
+  "schema": "nsdev-evidence/1",
+  "work_id": "",
+  "script_ids": [],
+  "program_name": "",
+  "customer": "",
+  "account_alias": "",
+  "account_is_sandbox": false,
+  "sandbox_checked_from": "",
+  "pic": "",
+  "test_date": "",
+  "plan_approved_by": "",
+  "plan_approved_at": "",
+  "upgraded_from": null,
+  "unit_test": {},
+  "cases": [
+    {
+      "no": 1,
+      "title": "",
+      "kind": "positive",
+      "source": "",
+      "ui_facing": false,
+      "steps": [],
+      "expected": "",
+      "actual": "",
+      "status": "NOT_RUN",
+      "issue": "ยังไม่ได้รัน",
+      "root_cause": "",
+      "solution": "",
+      "executed_at": "",
+      "evidence": {
+        "records": [],
+        "fields": [],
+        "queries": [],
+        "logs": [],
+        "screenshots": [],
+        "notes": ""
+      }
+    }
+  ]
+}
