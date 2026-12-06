@@ -63,7 +63,8 @@ when someone accepts their own handoff.
 
 ## PM
 
-- Reads at start: `BOARD.md` (regenerate with `board`), open handoffs, `PROJECT.md`.
+- Reads at start: `BOARD.md` (regenerate with `board`), `DASHBOARD.html` or `track list --open`, open handoffs, `PROJECT.md`.
+- Only the PM puts work on `HOLD`, cancels or resumes it (`track stage`), changes a work field or a due date after creation (`track set`), and may close any issue. Only the PM creates, sends and closes a `PM-TC` handoff; closing the latest one is what makes the work `DONE` (`references/tracker.md`).
 - Owns: `PROJECT.md` (scope, account aliases and connector mapping, naming rules,
   customer-held files, conventions), release approval, the plan in `10-Planning/`.
 - Sends: `PM-TC`. Receives: `FC-PM`, proposals to `PROJECT.md` from any handoff.

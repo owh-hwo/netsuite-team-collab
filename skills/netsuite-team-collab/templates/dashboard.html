@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="nsteam-generated" content="{{GENERATED}}">
+<title>สถานะงาน {{TITLE}} | iCE Consulting (ภายใน)</title>
+<style>
+/* iCE Consulting identity, applied as meaning: blue = where the work is now, teal = a handoff vouches for it,
+   amber = needs attention (overdue, risk, on hold, critical, a file or tracker that cannot be found or read).
+   The iCE design system keeps brick (--stop) for prohibitions and Release Freeze ("It appears only in prohibition
+   callouts and on the Release Freeze line"), so on this page brick is used once: the "internal, do not publish"
+   mark of the letterhead. A defect, a critical issue and a missing file are not prohibitions: they are amber or
+   ink, and always said in words or drawn as a shape, never told by colour alone.
+   Neutrals are tinted toward the brand hue.
+   No web fonts and no network: the stack below uses fonts already on Mac and Windows. */
+:root{
+  --paper:#fafbfd; --surface:#f3f5f8; --surface-2:#e9edf2;
+  --ink:#181f26; --ink-2:#50585f; --ink-3:#636a71;
+  --rule:#d1d6dc; --rule-strong:#a1a9b0;
+  --brand:#1e66a4; --brand-teal:#41a8b5;
+  --now:#1e66a4; --now-soft:#eaf1f9;
+  --past:#177c85; --past-ink:#0f636b; --past-soft:#e2f3f4;
+  --stop:#b23a25; --stop-soft:#fbece8;
+  --hold:#8a5a00; --hold-soft:#fbf1dc;
+  --font:'Sarabun','Noto Sans Thai','Sukhumvit Set','Leelawadee UI','Thonburi',-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,system-ui,sans-serif;
+  --font-brand:'Raleway','Sarabun','Noto Sans Thai','Sukhumvit Set','Leelawadee UI','Segoe UI',system-ui,sans-serif;
+  --mono:ui-monospace,'SF Mono',SFMono-Regular,'Cascadia Mono',Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1); --dur:170ms;
+  --shell:82rem;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:3.4rem}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:1rem;line-height:1.65;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+::selection{background:#cfe0f1;color:var(--ink)}
+h1,h2,h3{margin:0;font-family:var(--font-brand);font-weight:600;line-height:1.3;letter-spacing:-.011em;text-wrap:balance}
+h1{font-size:1.75rem;letter-spacing:-.018em}
+h2{font-size:1.3125rem}
+h3{font-size:1rem}
+p{margin:0}
+a{color:var(--now);text-underline-offset:.2em;text-decoration-thickness:from-font}
+a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--now);outline-offset:2px;border-radius:2px}
+code,.id{font-family:var(--mono);font-size:.875em}
+code{background:var(--surface-2);padding:.08em .36em;border-radius:3px;overflow-wrap:anywhere}
+.shell{max-width:var(--shell);margin-inline:auto;padding-inline:clamp(1rem,3.2vw,2.25rem)}
+.muted{color:var(--ink-2)}
+.small{font-size:.8125rem}
+.nowrap{white-space:nowrap}
+.num{text-align:right}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:.75rem;top:-4rem;z-index:30;background:var(--ink);color:var(--paper);padding:.55rem .9rem;font-weight:600}
+.skip:focus{top:.6rem}
+.skip:focus,.skip:hover{color:var(--paper)}
+main:focus{outline:none}
+
+/* letterhead and masthead */
+.masthead{position:relative;padding-block:1.4rem 1.35rem}
+.masthead::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;
+  background:linear-gradient(90deg,var(--brand),var(--brand-teal))}
+.brandbar{display:flex;align-items:baseline;gap:.4rem 1rem;flex-wrap:wrap;padding-bottom:.8rem;margin-bottom:1rem;
+  border-bottom:1px solid var(--rule)}
+.wordmark{font-family:var(--font-brand);font-weight:800;font-size:1.0625rem;color:var(--brand);letter-spacing:-.01em}
+.wordmark span{font-weight:500;color:var(--ink-2)}
+.brandbar__tag{font-family:var(--font-brand);font-weight:600;font-size:.8125rem;color:var(--ink-3)}
+.brandbar__internal{margin-left:auto;font-size:.8125rem;font-weight:600;color:var(--stop);
+  border:1px solid var(--stop);padding:.05rem .55rem;background:var(--stop-soft)}
+.masthead__row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.9rem 2rem}
+.masthead__meta{font-size:.875rem;color:var(--ink-2);margin-top:.3rem}
+.masthead__meta b{font-weight:600;color:var(--ink)}
+.btn{font:inherit;font-size:.875rem;font-weight:500;border:1px solid var(--ink);background:var(--paper);color:var(--ink);
+  padding:.4rem .9rem;min-height:2.5rem;cursor:pointer;transition:background var(--dur) var(--ease),color var(--dur) var(--ease)}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn--quiet{border-color:var(--rule-strong);color:var(--ink-2)}
+.btn--quiet:hover{background:var(--surface-2);color:var(--ink);border-color:var(--ink)}
+.masthead .btn{margin-left:auto}
+
+.subnav{position:sticky;top:0;z-index:20;background:rgba(250,251,253,.94);border-bottom:1px solid var(--rule)}
+.subnav ul{display:flex;list-style:none;margin:0;padding:0;overflow-x:auto;scrollbar-width:thin}
+.subnav a{display:block;white-space:nowrap;padding:.65rem .95rem;font-size:.875rem;font-weight:500;color:var(--ink-2);
+  text-decoration:none;border-bottom:2px solid transparent;transition:color var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.subnav a:hover{color:var(--ink);border-bottom-color:var(--now)}
+.subnav li:first-child a{padding-left:0}
+
+section{padding-block:2.2rem .4rem}
+section > h2{margin-bottom:.35rem}
+.lede{color:var(--ink-2);font-size:.9375rem;max-width:64rem;margin-bottom:1.1rem}
+
+/* notices */
+.notice{border:1px solid var(--hold);background:var(--hold-soft);padding:.6rem .9rem;font-size:.9375rem;margin-top:1.2rem}
+.notice ul{margin:.2rem 0 0;padding-left:1.2rem}
+.empty{border:1px dashed var(--rule-strong);padding:1.1rem 1.2rem;color:var(--ink-2);max-width:60rem}
+.empty .btn{margin-left:.8rem}
+
+/* overview figures: one line of facts, not a wall of tiles */
+.facts{display:flex;flex-wrap:wrap;margin:0 0 1.5rem;border-block:1px solid var(--rule)}
+.facts div{padding:.7rem 1.6rem .65rem 0;margin-right:1.6rem;border-right:1px solid var(--rule)}
+.facts div:last-child{border-right:0;margin-right:0}
+.facts dt{font-size:.8125rem;color:var(--ink-2)}
+.facts dd{margin:0;font-family:var(--font-brand);font-weight:700;font-size:1.5rem;line-height:1.25}
+.facts dd a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;text-decoration-color:var(--rule-strong);display:inline-block;min-width:2.5rem}
+.facts dd a:hover{color:var(--now);text-decoration-color:var(--now)}
+.facts .is-over dd{color:var(--hold)}
+.facts .is-hold dd{color:var(--hold)}
+.scope{font-size:.875rem;color:var(--ink-2);margin:-.8rem 0 1.5rem;max-width:64rem}
+
+/* stage rail */
+.rail{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));list-style:none;margin:0;padding:0;
+  border:1px solid var(--rule);background:var(--paper)}
+.rail li{margin:0;padding:.6rem .7rem .7rem;border-right:1px solid var(--rule);min-width:0;position:relative}
+.rail li:last-child{border-right:0}
+.rail__no{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.rail__name{font-weight:600;font-size:.9375rem;line-height:1.35;overflow-wrap:anywhere}
+.rail__role{font-size:.75rem;color:var(--ink-3)}
+.rail__count{font-family:var(--font-brand);font-weight:700;font-size:1.375rem;line-height:1.2;margin-top:.35rem}
+.rail__ids{font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere}
+.rail__split{font-size:.8125rem;color:var(--ink-2);line-height:1.45;white-space:pre-line}
+.rail__state{font-size:.75rem;font-weight:600;color:var(--ink-3);line-height:1.4;margin-top:.15rem}
+.rail li.is-zero .rail__count{color:var(--ink-3);font-weight:500}
+.rail li.is-has{background:var(--now-soft);box-shadow:inset 0 3px 0 var(--now)}
+.rail li.is-past{background:var(--past-soft);box-shadow:inset 0 3px 0 var(--past)}
+.rail li.is-current{background:var(--now-soft);box-shadow:inset 0 3px 0 var(--now)}
+.rail li.is-current .rail__state{color:var(--now)}
+.rail li.is-past .rail__state{color:var(--past-ink)}
+.rail li.is-skip{background:linear-gradient(90deg,var(--ink-3) 50%,transparent 0) top left/10px 3px repeat-x var(--paper)}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.8125rem;color:var(--ink-2);margin:.7rem 0 0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:.4rem;margin:0}
+.sw{display:inline-block;width:.95rem;height:.55rem;background:var(--rule);flex:none}
+.sw--now{background:var(--now);height:.8rem}.sw--past{background:var(--past)}
+.sw--skip{background:var(--paper);border:1px solid var(--ink-3)}
+
+/* tables */
+.scroll{overflow-x:auto;border:1px solid var(--rule);background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:.875rem;line-height:1.5}
+caption{text-align:left;caption-side:top;padding:.5rem .7rem;font-size:.8125rem;color:var(--ink-2)}
+th,td{padding:.5rem .7rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}
+thead th{background:var(--surface-2);font-weight:600;font-size:.8125rem;white-space:nowrap;border-bottom:1px solid var(--rule-strong)}
+tbody tr:last-child > *{border-bottom:0}
+tbody tr:hover{background:var(--surface)}
+tbody th{font-weight:600}
+td.num,th.num{text-align:right}
+tr.is-closed{color:var(--ink-3)}
+.title-cell{min-width:15rem;max-width:30rem}
+.sub{display:block;font-size:.8125rem;color:var(--ink-2)}
+
+/* pipeline inside the work table */
+.pipe{display:inline-flex;align-items:flex-end;gap:2px;height:.9rem;vertical-align:middle;margin-right:.5rem}
+.pipe i{display:block;width:.8rem;height:.38rem;background:var(--rule)}
+.pipe i.p{background:var(--past)}
+.pipe i.s{background:var(--paper);border:1px solid var(--ink-3)}
+.pipe i.c{background:var(--now);height:.9rem}
+.pipe.is-off i{background:var(--rule)}
+.stage-now{font-weight:600}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;line-height:1.35;padding:.05rem .4rem;border:1px solid var(--rule-strong);
+  color:var(--ink-2);white-space:nowrap;vertical-align:baseline}
+.tag--hold{border-color:var(--hold);color:var(--hold);background:var(--hold-soft)}
+.tag--now{border-color:var(--now);color:var(--now);background:var(--now-soft)}
+.tag--past{border-color:var(--past);color:var(--past-ink);background:var(--past-soft)}
+.tag--over{border-color:var(--hold);color:var(--paper);background:var(--hold)}
+.tag--alert{border-color:var(--hold);color:var(--paper);background:var(--hold)}
+.over{color:var(--hold);font-weight:700}
+
+/* issue type markers: shape and word, never colour alone */
+.mk{display:inline-block;width:.62rem;height:.62rem;margin-right:.4rem;vertical-align:.02em;background:var(--ink-2);flex:none}
+.mk--bug{background:var(--ink);border-radius:50%}
+.mk--question{background:var(--now);transform:rotate(45deg) scale(.86)}
+.mk--task{background:var(--ink-2)}
+.mk--risk{background:var(--hold);clip-path:polygon(50% 4%,100% 96%,0 96%)}
+.sev-high{font-weight:600}
+.sev-critical{font-weight:700;color:var(--hold)}
+
+/* what to chase today */
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .8rem;padding:0;list-style:none}
+.chips li{margin:0}
+.chip{font:inherit;font-size:.875rem;font-weight:500;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule-strong);padding:.3rem .75rem;min-height:2.5rem;cursor:pointer;transition:background var(--dur) var(--ease),color var(--dur) var(--ease)}
+.chip b{font-family:var(--font-brand);font-weight:700;color:var(--ink);margin-left:.3rem}
+.chip:hover{border-color:var(--ink);color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip[aria-pressed=true] b{color:var(--paper)}
+.todo-what{min-width:16rem;max-width:34rem}
+.days{font-weight:600;white-space:nowrap}
+.more{margin-top:.7rem}
+
+/* filters */
+.filters{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:flex-end;margin-bottom:.8rem}
+.filters label{display:flex;flex-direction:column;gap:.15rem;font-size:.8125rem;color:var(--ink-2);font-weight:500}
+.filters select,.filters input[type=search]{font:inherit;font-size:.9375rem;color:var(--ink);background:var(--paper);
+  border:1px solid var(--rule-strong);padding:.3rem .5rem;min-height:2.5rem;min-width:9.5rem;border-radius:0}
+.filters select:hover,.filters input[type=search]:hover{border-color:var(--ink)}
+.filters .check{flex-direction:row;align-items:center;gap:.45rem;min-height:2.5rem;font-size:.9375rem;color:var(--ink)}
+.filters input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--now)}
+.count{font-size:.875rem;color:var(--ink-2);margin-bottom:.5rem}
+
+/* per work detail */
+details.work{border:1px solid var(--rule);margin-top:.9rem;background:var(--paper)}
+details.work > summary{cursor:pointer;padding:.7rem .9rem;display:flex;flex-wrap:wrap;gap:.3rem .9rem;align-items:baseline;
+  list-style:none;background:var(--surface)}
+details.work > summary::-webkit-details-marker{display:none}
+details.work > summary h3{display:flex;flex-wrap:wrap;gap:.3rem .9rem;align-items:baseline;flex:1 1 22rem;font-family:var(--font);font-size:1rem;letter-spacing:0}
+details.work > summary::before{content:"+";font-family:var(--mono);font-weight:600;color:var(--ink-2);width:1ch}
+details.work[open] > summary::before{content:"-"}
+details.work > summary:hover{background:var(--surface-2)}
+details.work[open] > summary{border-bottom:1px solid var(--rule)}
+.work__id{font-family:var(--mono);font-weight:600;font-size:.9375rem}
+.work__title{font-weight:600;flex:1 1 16rem}
+.work__body{padding:1rem .9rem 1.1rem}
+.work__body h4{margin:1.4rem 0 .5rem;padding-bottom:.25rem;border-bottom:1px solid var(--rule);font-family:var(--font-brand);font-weight:600;font-size:1rem;line-height:1.3}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.5rem 1.4rem;margin:1rem 0 0}
+.meta dt{font-size:.75rem;color:var(--ink-3)}
+.meta dd{margin:0;font-size:.9375rem;overflow-wrap:anywhere}
+.meta .wide{grid-column:1/-1}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 2.2rem}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{margin:0;padding:.45rem 0 .5rem 1.15rem;border-left:2px solid var(--rule);position:relative;font-size:.875rem}
+.timeline li::before{content:"";position:absolute;left:-.4rem;top:.85rem;width:.62rem;height:.62rem;background:var(--paper);
+  border:2px solid var(--rule-strong);border-radius:50%}
+.timeline li.is-gate::before{background:var(--past);border-color:var(--past)}
+.timeline li.is-last::before{background:var(--now);border-color:var(--now)}
+.timeline a{overflow-wrap:anywhere}
+.plain{list-style:none;margin:0;padding:0;font-size:.875rem}
+.plain li{margin:0;padding:.4rem 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.plain li:last-child{border-bottom:0}
+.plain .tag{margin-right:.45rem}
+details.hist{margin-top:1.2rem}
+details.hist > summary{cursor:pointer;font-size:.875rem;font-weight:600;color:var(--ink-2);padding:.3rem 0}
+
+footer{margin-top:2.6rem;border-top:1px solid var(--rule);padding-block:1.1rem 2.4rem;font-size:.8125rem;color:var(--ink-2)}
+footer p{max-width:70rem}
+
+@media screen and (max-width:62rem){
+  .rail{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .rail li:nth-child(4){border-right:0}
+  .rail li:nth-child(-n+4){border-bottom:1px solid var(--rule)}
+  .cols{grid-template-columns:1fr}
+}
+@media screen and (max-width:36rem){
+  .rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rail li{border-bottom:1px solid var(--rule)}
+  .rail li:nth-child(2n){border-right:0}
+  .masthead .btn{margin-left:0}
+  .brandbar__internal{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+@page{size:A4 landscape;margin:11mm 12mm}
+@media print{
+  html{font-size:10.5pt}
+  body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .noprint,.subnav,.filters,.chips,.skip,.more{display:none!important}
+  .shell{max-width:none;padding-inline:0}
+  section{padding-block:1.1rem .2rem}
+  .scroll{overflow:visible;border:0}
+  table{font-size:8.6pt}
+  thead{display:table-header-group}
+  tr,.rail,.rail li,.timeline li,.plain li,.meta,.facts{break-inside:avoid}
+  h2,h3,summary,.lede,.count,thead{break-after:avoid}
+  details.work{break-inside:auto;border-color:var(--rule-strong)}
+  details.work > summary::before{content:""}
+  a{color:var(--ink);text-decoration:none}
+  .title-cell{max-width:none}
+  .empty .btn{display:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#app">ข้ามไปเนื้อหาหลัก</a>
+<header class="masthead">
+  <div class="shell">
+    <div class="brandbar">
+      <span class="wordmark">iCE <span>Consulting</span></span>
+      <span class="brandbar__tag">Together to Success</span>
+      <span class="brandbar__internal">เอกสารภายใน iCE ห้ามส่งลูกค้า</span>
+    </div>
+    <div class="masthead__row">
+      <div>
+        <h1>สถานะงานโครงการ <span id="pname">{{TITLE}}</span></h1>
+        <p class="masthead__meta" id="mmeta">ข้อมูลเท่าที่ซิงก์มาถึงเครื่องที่สร้างหน้า ณ <b id="gen"></b><span id="mrest"></span></p>
+      </div>
+      <button class="btn noprint" type="button" id="btn-print">พิมพ์ หรือบันทึกเป็น PDF</button>
+    </div>
+  </div>
+</header>
+<nav class="subnav" aria-label="หัวข้อในหน้านี้">
+  <div class="shell"><ul>
+    <li><a href="#today">ต้องตามวันนี้</a></li>
+    <li><a href="#overview">ภาพรวม</a></li>
+    <li><a href="#works">งานที่ติดตาม</a></li>
+    <li><a href="#issues">Issue</a></li>
+    <li><a href="#detail">รายละเอียดต่อรหัสงาน</a></li>
+    <li><a href="#load">ภาระงานต่อคน</a></li>
+  </ul></div>
+</nav>
+<main class="shell" id="app" tabindex="-1">
+  <noscript><p class="notice">หน้านี้ต้องเปิด JavaScript ในเบราว์เซอร์จึงจะแสดงข้อมูล ข้อมูลทั้งหมดอยู่ในไฟล์นี้ ไม่มีการเชื่อมต่อเครือข่าย</p></noscript>
+</main>
+<footer><div class="shell">
+  <p>หน้านี้สร้างอัตโนมัติจากไฟล์ใน <code>_claude/tracker/</code> และ <code>_claude/handoff/</code> ด้วย Skill netsuite-team-collab ห้ามแก้ไฟล์นี้ด้วยมือ ให้สั่ง AI ปรับสถานะงานหรือ Issue แล้วหน้านี้จะถูกสร้างใหม่เอง หน้านี้แสดงเฉพาะงานที่ถูกติดตาม ไม่ได้อ่าน Requirement Log รายการงานทั้งหมดของโครงการให้ดูที่ Requirement Log</p>
+  <p>หน้านี้คือภาพของไฟล์ที่ซิงก์มาถึงเครื่องที่สร้างหน้า ณ เวลาที่สร้าง (ดูเวลาที่หัวหน้า) ไฟล์ของสมาชิกคนอื่นที่ซิงก์มาถึงทีหลังยังไม่อยู่ในหน้านี้จนกว่าหน้าจะถูกสร้างใหม่ ซึ่งเกิดเองทุกครั้งที่ AI เริ่ม Session ในโครงการ (คำสั่ง start) หรือเมื่อสั่ง AI ให้รันคำสั่ง dashboard เวลาที่แสดงในหน้าเป็นเวลาตามนาฬิกาของเครื่องผู้เขียนแต่ละรายการ</p>
+  <p>วันเกินกำหนดคำนวณจากวันที่ของเครื่องที่เปิดหน้านี้ ลิงก์เอกสารเปิดได้เมื่อเปิดไฟล์นี้จากโฟลเดอร์โครงการที่ซิงก์ลงเครื่องแล้ว ขั้นของงานบอกตำแหน่งของงาน ไม่ใช่การอนุมัติ</p>
+</div></footer>
+
+<script type="application/json" id="nsteam-data">{{DATA}}</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("nsteam-data").textContent);
+  var app = document.getElementById("app");
+  var SEV = {low: "ต่ำ", medium: "ปานกลาง", high: "สูง", critical: "วิกฤต"};
+  var SEV_RANK = {critical: 0, high: 1, medium: 2, low: 3};
+  var DOC = {FS: "Functional Spec", TD: "Technical Design", TEST: "ผลทดสอบ", REQ: "Requirement", OTHER: "อื่น ๆ"};
+  var ROLES = ["FC", "TC", "DEV", "PM"];
+  var WAIT = "รอรับ", CLOSED = "ปิด", DONE_WAIT = "เสร็จ รอผู้เขียนปิด";
+  var PAGE = 100, TODAY_ROWS = 15;
+  var stageBy = {}, steps = D.steps, teamBy = {}, workBy = {};
+  D.stages.forEach(function (s) { stageBy[s.key] = s; });
+  D.team.forEach(function (m) { teamBy[m.code.toLowerCase()] = m; });
+  D.works.forEach(function (w) { workBy[w.id.toLowerCase()] = w; });
+  var issues = [];
+  D.works.forEach(function (w) { w.issues.forEach(function (i) { i.work = w.id; issues.push(i); }); });
+
+  /* What the reader chose. The page is redrawn from this when the date changes, so nothing is lost. */
+  var S = {type: "", assignee: "", work: "", severity: "", status: "", due: "", q: "", closed: false,
+           shown: PAGE, todo: "", todoAll: false, works: "", open: {}, hist: {}};
+  var TODAY = "", builders = {}, lists = {}, printing = false;
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function today() { var n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); }
+  function days(a, b) {
+    var x = a.slice(0, 10).split("-"), y = b.slice(0, 10).split("-");
+    return Math.round((Date.UTC(+y[0], y[1] - 1, +y[2]) - Date.UTC(+x[0], x[1] - 1, +x[2])) / 86400000);
+  }
+  /* Age of a handoff: whole 24-hour days between the moment it was sent (ts, seconds since 1970 UTC, worked out
+     from the stamp and its UTC offset) and now. Calendars do not come into it: ten seconds are 0 days. */
+  function ageDays(x) {
+    if (typeof x.ts === "number") { return Math.max(0, Math.floor((Date.now() / 1000 - x.ts) / 86400)); }
+    return Math.max(0, days(x.at, TODAY));
+  }
+  function h(tag, attrs) {
+    var el = document.createElement(tag), i, k, c;
+    if (attrs) { for (k in attrs) { if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) {
+      if (k === "class") { el.className = attrs[k]; } else if (k === "text") { el.textContent = attrs[k]; }
+      else { el.setAttribute(k, attrs[k] === true ? "" : attrs[k]); } } } }
+    for (i = 2; i < arguments.length; i++) {
+      c = arguments[i];
+      if (c === null || c === undefined || c === false) { continue; }
+      if (Array.isArray(c)) { c.forEach(function (x) { if (x) { el.appendChild(typeof x === "string" ? document.createTextNode(x) : x); } }); }
+      else { el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c); }
+    }
+    return el;
+  }
+  function isRole(code) { return !!code && ROLES.indexOf(code.toUpperCase()) >= 0; }
+  function who(code) {
+    if (!code) { return "ยังไม่ระบุ"; }
+    var m = teamBy[code.toLowerCase()];
+    if (m) { return m.name + " (" + m.code + ")"; }
+    return isRole(code) ? "บทบาท " + code.toUpperCase() : code;
+  }
+  /* The person to chase. A role means nobody has taken it yet: say so, and name who could. */
+  function chase(code) {
+    if (!code) { return {main: "ยังไม่ระบุผู้รับผิดชอบ", sub: "ให้ PM กำหนดผู้รับผิดชอบ"}; }
+    if (!isRole(code)) { return {main: who(code), sub: ""}; }
+    var role = code.toUpperCase();
+    var ms = D.team.filter(function (m) { return m.roles.indexOf(role) >= 0; }).map(function (m) { return m.name + " (" + m.code + ")"; });
+    return {main: "รอคนรับจาก " + role, sub: ms.length ? "สมาชิกบทบาท " + role + ": " + ms.join(", ") : "ยังไม่มีสมาชิกบทบาท " + role + " ลงทะเบียน"};
+  }
+  function chaseCell(code) { var c = chase(code); return h("td", null, c.main, c.sub ? h("span", {class: "sub", text: c.sub}) : null); }
+  function isOpenIssue(i) { return i.status !== "closed"; }
+  function isEnd(w) { return w.stage === "DONE" || w.stage === "CANCELLED"; }
+  function overdueDays(due) { return due && due < TODAY ? days(due, TODAY) : 0; }
+  function workTitle(w) { return w.title || (w.topic ? w.topic + " (ชื่อจาก Handoff ยังไม่ได้เติมจาก Requirement Log)" : "(ยังไม่มีชื่องาน)"); }
+  function workHref(id) { return "#w-" + encodeURIComponent(id); }
+  function workLink(id, text) {
+    if (!workBy[id.toLowerCase()]) { return h("span", {class: "id", text: text || id}); }
+    var a = h("a", {href: workHref(id), class: "id", text: text || id});
+    a.addEventListener("click", function () { if (location.hash === workHref(id)) { openTarget(); } });
+    return a;
+  }
+  function dueCell(due, active) {
+    if (!due) { return h("span", {class: "muted", text: "ไม่ได้กำหนด"}); }
+    var od = active ? overdueDays(due) : 0;
+    if (od) { return h("span", {class: "over nowrap"}, due, h("span", {class: "sub over", text: "เกินกำหนด " + od + " วัน"})); }
+    var left = days(TODAY, due);
+    return h("span", {class: "nowrap"}, due, active && left <= 7 ? h("span", {class: "sub", text: left === 0 ? "ครบกำหนดวันนี้" : "อีก " + left + " วัน"}) : null);
+  }
+  function typeCell(t) { return h("span", {class: "nowrap"}, h("span", {class: "mk mk--" + t, "aria-hidden": "true"}), D.issue_types[t] || t); }
+  function sevCell(s) { return h("span", {class: "sev-" + s, text: SEV[s] || s || "-"}); }
+  function statusTag(i) {
+    var cls = i.status === "closed" ? "tag tag--past" : i.status === "blocked" ? "tag tag--hold" : i.status === "doing" ? "tag tag--now" : "tag";
+    return h("span", {class: cls, text: D.issue_status[i.status] || i.status});
+  }
+  function hoTag(x) { return x.status === WAIT ? "tag tag--hold" : x.status === CLOSED ? "tag tag--past" : "tag tag--now"; }
+  function vouched(w, pos) { return (w.evidence || []).indexOf(pos) >= 0; }
+  /* Small bar: tall = where the work is, filled = an earlier position a handoff vouches for,
+     outlined = an earlier position with no handoff on file, flat grey = not reached. */
+  function pipe(w) {
+    var s = stageBy[w.stage] || {pos: 0, label: w.stage}, off = !s.pos, n = 0;
+    steps.forEach(function (st) { if (!off && st.pos < s.pos && vouched(w, st.pos)) { n++; } });
+    var el = h("span", {class: "pipe" + (off ? " is-off" : ""), role: "img",
+      "aria-label": off ? s.label : "ขั้น " + s.pos + " จาก " + steps.length + " ขั้นก่อนหน้ามี Handoff " + n + " จาก " + (s.pos - 1) + " ขั้น"});
+    steps.forEach(function (st) { el.appendChild(h("i", {class: off ? "" : st.pos === s.pos ? "c" : st.pos > s.pos ? "" : vouched(w, st.pos) ? "p" : "s"})); });
+    return el;
+  }
+  function stageCell(w) {
+    var s = stageBy[w.stage] || {pos: 0, label: w.stage};
+    var label = w.stage === "HOLD" ? h("span", {class: "tag tag--hold", text: s.label})
+      : w.stage === "CANCELLED" ? h("span", {class: "tag", text: s.label})
+      : h("span", {class: "stage-now", text: (s.pos ? s.pos + ". " : "") + s.label});
+    return h("span", {class: "nowrap"}, pipe(w), label,
+      w.stage_source === "manual" ? h("span", {class: "sub", text: "PM กำหนด"}) : null);
+  }
+  function accepted(w) {
+    if (isEnd(w)) { return "-"; }
+    if (w.holder_since) { return w.holder_since; }
+    return "ยังไม่มีผู้ตอบรับ";
+  }
+  function section(id, title, lede) {
+    var s = h("section", {id: id, "aria-labelledby": id + "-h"}, h("h2", {id: id + "-h", tabindex: "-1", text: title}));
+    if (lede) { s.appendChild(h("p", {class: "lede", text: lede})); }
+    app.appendChild(s);
+    return s;
+  }
+  function table(caption, heads) {
+    var t = h("table", null, h("caption", {class: "vh", text: caption}));
+    var tr = h("tr");
+    heads.forEach(function (x) { tr.appendChild(h("th", {scope: "col", class: x[1] || null, text: x[0]})); });
+    t.appendChild(h("thead", null, tr));
+    t.appendChild(h("tbody"));
+    return t;
+  }
+  function wrap(t) { return h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": "ตาราง " + t.caption.textContent + " เลื่อนซ้ายขวาได้"}, t); }
+  function moreButton(left, onClick) {
+    var b = h("button", {type: "button", class: "btn btn--quiet more", text: "แสดงอีก " + left + " รายการ"});
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  /* After "show more" the reader goes on from the first row that was added. The focus leaves the button
+     before the button is taken away, so it is never lost to the top of the page. */
+  function focusRow(tr) {
+    var cell = tr && tr.cells[0];
+    if (!cell) { return; }
+    cell.setAttribute("tabindex", "-1");
+    cell.focus();
+  }
+  function emptyWith(text, label, fn) {
+    var b = h("button", {type: "button", class: "btn btn--quiet", text: label});
+    b.addEventListener("click", fn);
+    return h("p", {class: "empty"}, text, b);
+  }
+  function jump(id) {
+    var el = document.getElementById(id + "-h");
+    if (el) { el.scrollIntoView(); el.focus({preventScroll: true}); }
+  }
+  function linkTo(text, fn) {
+    var a = h("a", {href: "#", text: text});
+    a.addEventListener("click", function (e) { e.preventDefault(); fn(); });
+    return a;
+  }
+  function resetIssueFilter() { ["type", "assignee", "work", "severity", "status", "due", "q"].forEach(function (k) { S[k] = ""; }); S.closed = false; S.shown = PAGE; }
+
+  /* ---------- the list of things to chase ---------- */
+  function todoRows(waitingHandoffs) {
+    var rows = [];
+    issues.filter(isOpenIssue).forEach(function (i) {
+      var od = overdueDays(i.due), kinds = [];
+      if (od) { kinds.push("over"); }
+      if (i.status === "blocked") { kinds.push("blocked"); }
+      if (!od && i.due === TODAY) { kinds.push("today"); }
+      if (!kinds.length) { return; }
+      var age = Math.max(0, days(i.raised_at || TODAY, TODAY));
+      rows.push({kinds: kinds, id: i.id, work: i.work, what: (D.issue_types[i.type] || i.type) + ": " + i.title, who: i.assignee,
+        n: od || age, days: od ? "เกินกำหนด " + od + " วัน" : kinds[0] === "blocked" ? "ติดขัด เปิดมา " + age + " วัน" : "ครบกำหนดวันนี้",
+        sub: od && i.status === "blocked" ? "สถานะ ติดขัด" : ""});
+    });
+    D.works.forEach(function (w) {
+      if (isEnd(w) || !w.due) { return; }
+      var od = overdueDays(w.due);
+      if (!od && w.due !== TODAY) { return; }
+      rows.push({kinds: [od ? "over" : "today"], id: w.id, work: w.id, what: "ส่งงาน: " + workTitle(w), who: w.holder, n: od,
+        days: od ? "เกินกำหนดส่ง " + od + " วัน" : "ครบกำหนดส่งวันนี้", sub: "ขั้น " + (stageBy[w.stage] || {label: w.stage}).label});
+    });
+    waitingHandoffs.forEach(function (x) {
+      var n = ageDays(x), done = x.status === DONE_WAIT;
+      rows.push({kinds: [done ? "close" : "wait"], id: x.work, work: x.work, href: x.href, who: done ? x.from : x.to, n: n,
+        what: (done ? "ตรวจผลแล้วปิด Handoff " + x.type : x.type === "REPLY" ? "ตอบคำถามกลับ" : "รับ Handoff " + x.type) + ": " + x.topic,
+        days: (done ? "ส่งมา " : "รอรับมา ") + n + " วัน", sub: "ส่งโดย " + x.from + " เมื่อ " + x.at, flag: x.flag || ""});
+    });
+    var rank = {over: 0, blocked: 1, today: 2, wait: 3, close: 4};
+    rows.sort(function (a, b) { return rank[a.kinds[0]] - rank[b.kinds[0]] || b.n - a.n || a.id.localeCompare(b.id, undefined, {numeric: true}); });
+    return rows;
+  }
+  var KIND = {over: ["เกินกำหนด", "tag tag--over"], blocked: ["ติดขัด", "tag tag--hold"], today: ["ครบกำหนดวันนี้", "tag tag--now"],
+              wait: ["รอรับ Handoff", "tag"], close: ["รอผู้เขียนปิด", "tag"]};
+  var KIND_NONE = {over: "ไม่มีรายการที่เกินกำหนด", blocked: "ไม่มี Issue ที่ติดขัด", today: "ไม่มีรายการที่ครบกำหนดวันนี้",
+                   wait: "ไม่มี Handoff ที่รอรับ", close: "ไม่มี Handoff ที่รอผู้เขียนปิด"};
+
+  function issueTable(rows, withWork, caption) {
+    var heads = [["รหัส"], ["ประเภท"], ["เรื่อง"]];
+    if (withWork) { heads.push(["รหัสงาน"]); }
+    heads = heads.concat([["ผู้รับผิดชอบ"], ["ระดับ"], ["กำหนด"], ["สถานะ"], ["อายุ (วัน)", "num"]]);
+    var t = table(caption, heads);
+    rows.forEach(function (i) {
+      var notes = i.notes || [], lastNote = notes[notes.length - 1];
+      var tr = h("tr", {class: isOpenIssue(i) ? null : "is-closed"},
+        h("th", {scope: "row", class: "nowrap id", text: i.id}), h("td", null, typeCell(i.type)),
+        h("td", {class: "title-cell"}, i.title,
+          i.detail ? h("span", {class: "sub", text: i.detail}) : null,
+          i.source ? h("span", {class: "sub", text: "ที่มา: " + i.source}) : null,
+          !isOpenIssue(i) && i.resolution ? h("span", {class: "sub", text: "ผล: " + i.resolution + " (" + (i.closed_by || "-") + " " + (i.closed_at || "").slice(0, 10) + ")"}) : null,
+          isOpenIssue(i) && lastNote ? h("span", {class: "sub", text: "ล่าสุด: " + lastNote.text + " (" + lastNote.by + " " + (lastNote.at || "").slice(0, 10) + ")"}) : null));
+      if (withWork) { tr.appendChild(h("td", {class: "nowrap"}, workLink(i.work))); }
+      tr.appendChild(h("td", null, who(i.assignee), h("span", {class: "sub", text: "แจ้งโดย " + (i.raised_by || "-")})));
+      tr.appendChild(h("td", null, sevCell(i.severity)));
+      tr.appendChild(h("td", null, dueCell(i.due, isOpenIssue(i))));
+      tr.appendChild(h("td", null, statusTag(i)));
+      tr.appendChild(h("td", {class: "num", text: String(Math.max(0, days(i.raised_at || TODAY, isOpenIssue(i) ? TODAY : (i.closed_at || TODAY))))}));
+      t.tBodies[0].appendChild(tr);
+    });
+    return t;
+  }
+
+  /* ---------- one work item, built the first time it is opened ---------- */
+  function workBody(w) {
+    var s = stageBy[w.stage] || {pos: 0, label: w.stage};
+    var body = h("div", {class: "work__body"});
+    var rail = h("ol", {class: "rail", "aria-label": "ขั้นของงาน " + w.id});
+    steps.forEach(function (st) {
+      var cur = st.pos === s.pos, before = s.pos && st.pos < s.pos, ok = vouched(w, st.pos);
+      var cls = cur ? "is-current" : before ? (ok ? "is-past" : "is-skip") : "is-zero";
+      var state = cur ? "ขั้นปัจจุบัน" : before ? (ok ? "ขั้นก่อนหน้า | มี Handoff" : "ขั้นก่อนหน้า | ไม่พบ Handoff") : s.pos ? "ยังไม่ถึง" : "";
+      rail.appendChild(h("li", {class: cls, "aria-current": cur ? "step" : null},
+        h("div", {class: "rail__no", text: "ขั้น " + st.pos}),
+        h("div", {class: "rail__name", text: cur ? s.label : st.label}),
+        h("div", {class: "rail__role", text: st.role ? "ผู้ทำ: " + (cur && s.role ? s.role : st.role) : "ปิดงาน"}),
+        state ? h("div", {class: "rail__state", text: state}) : null));
+    });
+    body.appendChild(rail);
+    body.appendChild(h("p", {class: "small muted", style: "margin-top:.5rem", text: "ขั้นบอกตำแหน่งของงาน ไม่ใช่การอนุมัติ ขั้นก่อนหน้าที่ระบุว่า มี Handoff คือมีไฟล์ Handoff ของขั้นนั้นเป็นหลักฐาน ส่วน ไม่พบ Handoff คืองานข้ามขั้นนั้นมา ขั้น เสร็จ มาจาก Handoff PM-TC รอบล่าสุดที่ PM ปิดแล้วเท่านั้น"}));
+    var meta = h("dl", {class: "meta"});
+    [["ผู้ถือปัจจุบัน", who(w.holder)], ["รับเมื่อ", accepted(w)], ["อยู่ขั้นนี้ตั้งแต่", w.stage_since || "-"], ["กำหนดส่ง", null, dueCell(w.due, !isEnd(w))],
+     ["โมดูล", w.module || "-"], ["ประเภท", w.type || "-"], ["ลำดับความสำคัญ", w.priority || "-"], ["เจ้าของงาน", w.owner || "-"]]
+      .forEach(function (m) { meta.appendChild(h("div", null, h("dt", {text: m[0]}), h("dd", null, m[2] || m[1]))); });
+    if (w.note) { meta.appendChild(h("div", {class: "wide"}, h("dt", {text: "ความคืบหน้าล่าสุด"}), h("dd", {text: w.note}))); }
+    body.appendChild(meta);
+
+    var left = h("div"), right = h("div");
+    left.appendChild(h("h4", {text: "ลำดับ Handoff"}));
+    if (w.handoffs.length) {
+      var tl = h("ol", {class: "timeline"}), gates = w.handoffs.filter(function (x) { return x.type !== "REPLY" && x.type !== "GENERAL"; });
+      w.handoffs.forEach(function (x) {
+        var gate = x.type !== "REPLY" && x.type !== "GENERAL";
+        var ev = [x.accepted_at ? "รับโดย " + x.accepted_by + " เมื่อ " + x.accepted_at : "", x.status === CLOSED && x.closed_at && x.type !== "REPLY" ? "ปิดเมื่อ " + x.closed_at : ""].filter(Boolean).join(" | ");
+        tl.appendChild(h("li", {class: gate ? (x === gates[gates.length - 1] ? "is-last" : "is-gate") : null},
+          h("span", {class: "nowrap muted", text: x.at + " "}), h("b", {text: x.type === "REPLY" ? "ตอบกลับ" : x.type}),
+          " " + x.from + " -> " + x.to + " ",
+          h("span", {class: hoTag(x), text: x.type === "REPLY" && x.ack ? "ตอบว่า " + x.ack : x.status}),
+          x.missing && x.missing.charAt(0) !== "0" ? h("span", {class: "small muted", text: " เช็กลิสต์ขาด " + x.missing}) : null,
+          h("span", {class: "sub"}, h("a", {href: x.href, text: x.topic})),
+          ev ? h("span", {class: "sub", text: ev}) : null));
+      });
+      left.appendChild(tl);
+    } else { left.appendChild(h("p", {class: "muted small", text: "ยังไม่มี Handoff ของรหัสงานนี้"})); }
+
+    right.appendChild(h("h4", {text: "เอกสาร"}));
+    if (w.docs.length) {
+      var dl = h("ul", {class: "plain"});
+      w.docs.forEach(function (d) {
+        var name = d.path.split("/").pop();
+        dl.appendChild(h("li", null, h("span", {class: "tag", text: DOC[d.kind] || d.kind}),
+          d.exists ? h("a", {href: d.href, text: d.label || name}) : h("span", {text: d.label || name}),
+          !d.exists ? h("span", {class: "tag tag--hold", style: "margin-left:.45rem", text: "ไม่พบไฟล์"}) : null,
+          d.newer ? h("span", {class: "sub over", text: "มีรุ่นใหม่กว่าในโฟลเดอร์เดียวกัน: " + d.newer}) : null,
+          h("span", {class: "sub", text: d.path.split("/").slice(0, -1).join("/") + "/"})));
+      });
+      right.appendChild(dl);
+    } else { right.appendChild(h("p", {class: "muted small", text: "ยังไม่ได้ผูกเอกสาร (คำสั่ง track doc add)"})); }
+    right.appendChild(h("h4", {text: "Script และ Object"}));
+    if (w.objects.length) {
+      var ol = h("ul", {class: "plain"});
+      w.objects.forEach(function (o) {
+        ol.appendChild(h("li", null, h("span", {class: "tag", text: o.kind || "other"}), h("code", {text: o.id}),
+          o.name || o.note ? h("span", {class: "sub", text: [o.name, o.note].filter(Boolean).join(" | ")}) : null));
+      });
+      right.appendChild(ol);
+    } else { right.appendChild(h("p", {class: "muted small", text: "ยังไม่ได้บันทึก Script หรือ Object (คำสั่ง track object add)"})); }
+    body.appendChild(h("div", {class: "cols"}, left, right));
+
+    body.appendChild(h("h4", {text: "Issue ของรหัสงานนี้ (" + w.issues.length + ")"}));
+    if (w.issues.length) {
+      body.appendChild(wrap(issueTable(w.issues.slice().sort(function (a, b) { return (isOpenIssue(a) ? 0 : 1) - (isOpenIssue(b) ? 0 : 1); }), false, "Issue ของ " + w.id)));
+    } else { body.appendChild(h("p", {class: "muted small", text: "ไม่มี Issue"})); }
+
+    if (w.history.length) {
+      var hd = h("details", {class: "hist"}, h("summary", {text: "ประวัติการเปลี่ยนแปลง (" + w.history.length + " รายการล่าสุด)"}));
+      var fill = function () {
+        if (hd.lastChild.tagName !== "SUMMARY") { return; }
+        var ht = table("ประวัติการเปลี่ยนแปลงของ " + w.id, [["เวลา"], ["โดย"], ["การกระทำ"], ["รายละเอียด"]]);
+        w.history.slice().reverse().forEach(function (x) {
+          ht.tBodies[0].appendChild(h("tr", null, h("td", {class: "nowrap", text: x.at || ""}), h("td", {text: x.by || ""}), h("td", {class: "nowrap", text: x.action || ""}), h("td", {text: x.detail || ""})));
+        });
+        hd.appendChild(wrap(ht));
+      };
+      hd._fill = fill;
+      hd.addEventListener("toggle", function () { S.hist[w.id] = hd.open; if (hd.open) { fill(); } });
+      if (S.hist[w.id]) { hd.open = true; fill(); }
+      body.appendChild(hd);
+    }
+    return body;
+  }
+
+  /* ---------- the page ---------- */
+  function render() {
+    TODAY = today();
+    app.textContent = "";
+    builders = {};
+    lists = {};
+    var openIssues = issues.filter(isOpenIssue);
+    var overdueIssues = openIssues.filter(function (i) { return overdueDays(i.due); });
+    var blockedIssues = openIssues.filter(function (i) { return i.status === "blocked"; });
+    var activeWorks = D.works.filter(function (w) { return !isEnd(w); });
+    var overdueWorks = activeWorks.filter(function (w) { return overdueDays(w.due); });
+    var pending = [];
+    function collect(id, list, flag) {
+      list.forEach(function (x) {
+        if ((x.status === WAIT && x.to.toUpperCase() !== "ALL") || (x.status === DONE_WAIT && x.type !== "REPLY")) { x.work = id; x.flag = flag || ""; pending.push(x); }
+      });
+    }
+    /* the queue covers every handoff that could be read: tracked work, work that is not tracked yet, and work
+       whose tracker folder could not be read */
+    D.works.forEach(function (w) { collect(w.id, w.handoffs); });
+    D.untracked.forEach(function (u) { collect(u.id, u.list, "ยังไม่ถูกติดตาม"); });
+    (D.broken || []).forEach(function (u) { collect(u.id, u.list, "อ่านข้อมูลติดตามไม่ได้"); });
+    var waiting = pending.filter(function (x) { return x.status === WAIT; });
+    function waitsOn(w) { return w.handoffs.some(function (x) { return x.status === WAIT && x.to.toUpperCase() !== "ALL"; }); }
+
+    document.getElementById("gen").textContent = document.querySelector('meta[name="nsteam-generated"]').getAttribute("content");
+    document.getElementById("mrest").textContent = " | งานที่ติดตาม " + D.works.length + " รหัสงาน | Issue เปิด " + openIssues.length + " รายการ | วันที่เปิดดู " + TODAY;
+
+    /* what the page could not read comes first: the lists below are only as complete as this says */
+    if (D.warnings.length || D.untracked.length) {
+      var n = h("div", {class: "notice", role: "status"}, h("b", {text: "ข้อมูลที่หน้านี้ยังไม่ครอบคลุม"}), h("ul"));
+      D.untracked.forEach(function (u) { n.lastChild.appendChild(h("li", {text: "รหัสงาน " + u.id + " มี Handoff " + u.handoffs + " ไฟล์ แต่ยังไม่ถูกติดตาม จึงไม่อยู่ในตารางงานและไม่มี Issue ให้สั่ง AI สร้างด้วย track new จากแถวใน Requirement Log"})); });
+      D.warnings.forEach(function (x) { n.lastChild.appendChild(h("li", {text: x})); });
+      app.appendChild(n);
+    }
+
+    /* ---------- today ---------- */
+    var ts = section("today", "ต้องตามวันนี้", "รายการที่เกินกำหนด ติดขัด ครบกำหนดวันนี้ และ Handoff ที่ยังไม่มีคนรับ เรียงเรื่องที่ค้างนานที่สุดไว้บน พร้อมคนหรือบทบาทที่ต้องตาม");
+    var todo = todoRows(pending), todoBox = h("div");
+    function drawTodo() {
+      todoBox.textContent = "";
+      var counts = {};
+      todo.forEach(function (r) { r.kinds.forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
+      if (!todo.length) {
+        var none = D.works.length || D.untracked.length ? "วันนี้ไม่มีรายการที่ต้องตาม: ไม่มี Issue หรืองานที่เกินกำหนด ไม่มี Issue ที่ติดขัด และไม่มี Handoff ที่รอรับ" : "ยังไม่มีงานที่ติดตามและยังไม่มี Handoff";
+        if (S.todo && KIND[S.todo]) {
+          /* every list is empty, and the reader asked for one of them: the choice stays, is named, and the way
+             back is a control. A filter is never taken away without saying so. */
+          todoBox.appendChild(h("p", {class: "small muted", id: "todo-filter", text: "กำลังกรอง: " + KIND[S.todo][0]}));
+          todoBox.appendChild(emptyWith(KIND_NONE[S.todo] + " | " + none, "กลับไปแสดงรายการที่ต้องตามทั้งหมด",
+            function () { S.todo = ""; S.todoAll = false; drawTodo(); var e = todoBox.querySelector(".empty"); if (e) { e.setAttribute("tabindex", "-1"); e.focus(); } }));
+          return;
+        }
+        todoBox.appendChild(h("p", {class: "empty", text: none}));
+        return;
+      }
+      /* a filter with nothing in it stays chosen: the reader asked for that list and gets told it is empty */
+      var chips = h("ul", {class: "chips", "aria-label": "กรองรายการที่ต้องตาม"});
+      [["", "ทั้งหมด", todo.length]].concat(Object.keys(KIND).filter(function (k) { return counts[k] || S.todo === k; }).map(function (k) { return [k, KIND[k][0], counts[k] || 0]; }))
+        .forEach(function (c) {
+          var b = h("button", {type: "button", class: "chip", "aria-pressed": S.todo === c[0] ? "true" : "false"}, c[1], h("b", {text: String(c[2])}));
+          b.addEventListener("click", function () { S.todo = c[0]; S.todoAll = false; drawTodo(); var p = todoBox.querySelector('[aria-pressed="true"]'); if (p) { p.focus(); } });
+          chips.appendChild(h("li", null, b));
+        });
+      todoBox.appendChild(chips);
+      var rows = todo.filter(function (r) { return !S.todo || r.kinds.indexOf(S.todo) >= 0; });
+      if (!rows.length) {
+        todoBox.appendChild(emptyWith(KIND_NONE[S.todo] + " | รายการที่ต้องตามประเภทอื่นมี " + todo.length + " รายการ", "แสดงรายการที่ต้องตามทั้งหมด",
+          function () { S.todo = ""; S.todoAll = false; drawTodo(); var p = todoBox.querySelector('[aria-pressed="true"]'); if (p) { p.focus(); } }));
+        return;
+      }
+      var t = table("รายการที่ต้องตามวันนี้" + (S.todo ? " เฉพาะ " + KIND[S.todo][0] : ""), [["รหัส"], ["สิ่งที่ต้องทำ"], ["ต้องตามใคร"], ["สถานะ"], ["รอมาหรือเกินกำหนด"]]);
+      var addRow = function (r) {
+        var tags = h("td", {class: "nowrap"});
+        r.kinds.forEach(function (k, ix) { if (ix) { tags.appendChild(document.createTextNode(" ")); } tags.appendChild(h("span", {class: KIND[k][1], text: KIND[k][0]})); });
+        if (r.flag) { tags.appendChild(document.createTextNode(" ")); tags.appendChild(h("span", {class: r.flag === "อ่านข้อมูลติดตามไม่ได้" ? "tag tag--alert" : "tag tag--hold", text: r.flag})); }
+        t.tBodies[0].appendChild(h("tr", null,
+          h("th", {scope: "row", class: "nowrap"}, workLink(r.work, r.id)),
+          h("td", {class: "todo-what"}, r.href ? h("a", {href: r.href, text: r.what}) : r.what, r.sub ? h("span", {class: "sub", text: r.sub}) : null),
+          chaseCell(r.who), tags,
+          h("td", {class: "days" + (r.kinds[0] === "over" ? " over" : ""), text: r.days})));
+      };
+      rows.slice(0, S.todoAll || printing ? rows.length : TODAY_ROWS).forEach(addRow);
+      todoBox.appendChild(wrap(t));
+      if (!S.todoAll && !printing && rows.length > TODAY_ROWS) {
+        /* the new rows join the table that is there; the focus goes to the first of them, and only then
+           is the button taken away, so the focus is never on something that no longer exists */
+        var moreTodo = moreButton(rows.length - TODAY_ROWS, function () {
+          S.todoAll = true;
+          rows.slice(TODAY_ROWS).forEach(addRow);
+          focusRow(t.tBodies[0].rows[TODAY_ROWS]);
+          moreTodo.parentNode.removeChild(moreTodo);
+        });
+        todoBox.appendChild(moreTodo);
+      }
+    }
+    lists.todo = drawTodo;
+    drawTodo();
+    ts.appendChild(todoBox);
+
+    /* ---------- overview ---------- */
+    var ov = section("overview", "ภาพรวม");
+    function goIssues(set) { resetIssueFilter(); set(); render(); jump("issues"); }
+    function goWorks(v) { S.works = v; render(); jump("works"); }
+    if (!D.works.length) {
+      ov.appendChild(h("p", {class: "empty", text: "ยังไม่มีงานที่ติดตามในโครงการนี้ ให้สั่ง AI ว่า \"เริ่มติดตามงานจาก Requirement Log\" (คำสั่ง track new) แล้วหน้านี้จะถูกสร้างใหม่"}));
+    } else {
+      var facts = h("dl", {class: "facts"});
+      [["งานที่ติดตาม", D.works.length, "", function () { goWorks(""); }],
+       ["กำลังดำเนินการ", activeWorks.length, "", function () { goWorks("active"); }],
+       ["Issue ที่เปิดอยู่", openIssues.length, "", function () { goIssues(function () {}); }],
+       ["Issue ติดขัด", blockedIssues.length, blockedIssues.length ? "is-hold" : "", function () { goIssues(function () { S.status = "blocked"; }); }],
+       ["Issue เกินกำหนด", overdueIssues.length, overdueIssues.length ? "is-over" : "", function () { goIssues(function () { S.due = "over"; }); }],
+       ["งานเกินกำหนดส่ง", overdueWorks.length, overdueWorks.length ? "is-over" : "", function () { goWorks("over"); }],
+       ["Handoff รอรับ (ทุกรหัสงาน)", waiting.length, "", function () { S.todo = "wait"; S.todoAll = false; render(); jump("today"); }]].forEach(function (f) {
+        var a = linkTo(String(f[1]), f[3]);
+        a.setAttribute("aria-label", f[0] + " " + f[1] + " เปิดรายการ");
+        facts.appendChild(h("div", {class: f[2] || null}, h("dt", {text: f[0]}), h("dd", null, a)));
+      });
+      ov.appendChild(facts);
+      ov.appendChild(h("p", {class: "scope", text: "กดที่ตัวเลขเพื่อเปิดรายการที่กรองแล้ว ยอดงานและ Issue นับเฉพาะงานที่ถูกติดตาม " + D.works.length + " รหัสงาน ส่วนยอด Handoff รอรับ นับ Handoff ที่ระบุรหัสงานทุกใบที่อ่านได้ รวมรหัสงานที่ยังไม่ถูกติดตามและรหัสงานที่อ่านข้อมูลติดตามไม่ได้ หน้านี้ไม่ได้อ่าน Requirement Log จึงไม่รู้จักงานที่ยังไม่มีทั้งข้อมูลติดตามและ Handoff"
+        + (D.untracked.length ? " | มี " + D.untracked.length + " รหัสงานที่มี Handoff แต่ยังไม่ถูกติดตาม" : "")
+        + (D.problems.trackers.length ? " | ข้อมูลติดตามที่ใช้ไม่ได้ " + D.problems.trackers.length + " รายการ" : "")}));
+      ov.appendChild(h("h3", {text: "จำนวนงานที่ติดตามในแต่ละขั้น", style: "margin-bottom:.5rem"}));
+      var rail = h("ol", {class: "rail"});
+      steps.forEach(function (st) {
+        var here = D.works.filter(function (w) { var s = stageBy[w.stage]; return s && s.pos === st.pos; });
+        var keys = D.stages.filter(function (s) { return s.pos === st.pos; });
+        var li = h("li", {class: here.length ? "is-has" : "is-zero"},
+          h("div", {class: "rail__no", text: "ขั้น " + st.pos}), h("div", {class: "rail__name", text: st.label}),
+          h("div", {class: "rail__role", text: st.role ? "ผู้ทำ: " + st.role : "ปิดงาน"}),
+          h("div", {class: "rail__count"}, String(here.length), h("span", {class: "vh", text: " งาน"})));
+        if (keys.length > 1) {
+          li.appendChild(h("div", {class: "rail__split", text: keys.map(function (k) {
+            return k.role + " " + (k.key === "DEV_FIX" ? "แก้ไข" : k.label) + " " + here.filter(function (w) { return w.stage === k.key; }).length; }).join("\n")}));
+        }
+        if (here.length) {
+          var ids = h("div", {class: "rail__ids"});
+          here.slice(0, 6).forEach(function (w, ix) { if (ix) { ids.appendChild(document.createTextNode(", ")); } ids.appendChild(workLink(w.id)); });
+          if (here.length > 6) { ids.appendChild(document.createTextNode(" และอีก " + (here.length - 6))); }
+          li.appendChild(ids);
+        }
+        rail.appendChild(li);
+      });
+      ov.appendChild(rail);
+      var off = D.works.filter(function (w) { return w.stage === "HOLD" || w.stage === "CANCELLED"; });
+      if (off.length) {
+        var p = h("p", {class: "small muted", style: "margin-top:.6rem", text: "นอกสายงาน: "});
+        off.slice(0, 20).forEach(function (w, ix) { if (ix) { p.appendChild(document.createTextNode(", ")); } p.appendChild(workLink(w.id)); p.appendChild(document.createTextNode(" " + stageBy[w.stage].label)); });
+        if (off.length > 20) { p.appendChild(document.createTextNode(" และอีก " + (off.length - 20))); }
+        ov.appendChild(p);
+      }
+    }
+
+    /* ---------- works ---------- */
+    var ws = section("works", "งานที่ติดตาม", "หนึ่งแถวต่อหนึ่งรหัสงานที่ถูกติดตาม ขั้นของงานคำนวณจาก Handoff ทุกครั้งที่สร้างหน้า ไม่มีการตั้งด้วยมือ ยกเว้น PM พักงานหรือยกเลิกงาน รายการงานทั้งหมดของโครงการอยู่ใน Requirement Log");
+    if (D.works.length) {
+      var wsel = h("select", {id: "f-works"});
+      [["", "ทั้งหมด"], ["active", "กำลังดำเนินการ"], ["over", "เกินกำหนดส่ง"], ["wait", "มี Handoff รอรับ"], ["blocked", "มี Issue ติดขัด"]].forEach(function (o) { wsel.appendChild(h("option", {value: o[0], text: o[1]})); });
+      wsel.value = S.works;
+      wsel.addEventListener("change", function () { S.works = wsel.value; render(); document.getElementById("f-works").focus(); });
+      ws.appendChild(h("div", {class: "filters noprint"}, h("label", {for: "f-works"}, "แสดงงาน", wsel)));
+      var wrows = D.works.filter(function (w) {
+        return S.works === "active" ? !isEnd(w) : S.works === "over" ? !isEnd(w) && overdueDays(w.due) : S.works === "wait" ? waitsOn(w)
+          : S.works === "blocked" ? w.issues.some(function (i) { return i.status === "blocked"; }) : true;
+      });
+      ws.appendChild(h("p", {class: "count", role: "status", "aria-live": "polite", text: "แสดง " + wrows.length + " จาก " + D.works.length + " งานที่ติดตาม"}));
+      if (wrows.length) {
+        var wt = table("งานที่ติดตาม" + (S.works ? " ตามตัวกรอง" : ""), [["รหัสงาน"], ["ชื่องาน"], ["ขั้นปัจจุบัน"], ["อยู่ขั้นนี้ตั้งแต่"], ["ผู้ถือ"], ["รับเมื่อ"], ["Handoff ล่าสุด"], ["กำหนดส่ง"], ["Issue เปิด", "num"], ["ปรับล่าสุด"]]);
+        wrows.forEach(function (w) {
+          var oi = w.issues.filter(isOpenIssue), od = oi.filter(function (i) { return overdueDays(i.due); }).length, bl = oi.filter(function (i) { return i.status === "blocked"; }).length;
+          var gates = w.handoffs.filter(function (x) { return x.type !== "REPLY"; }), last = gates[gates.length - 1];
+          wt.tBodies[0].appendChild(h("tr", {class: isEnd(w) ? "is-closed" : null},
+            h("th", {scope: "row", class: "nowrap"}, workLink(w.id)),
+            h("td", {class: "title-cell"}, workTitle(w),
+              h("span", {class: "sub", text: [w.module, w.type, w.priority ? "ความสำคัญ " + w.priority : ""].filter(Boolean).join(" | ")})),
+            h("td", null, stageCell(w),
+              w.stage_note ? h("span", {class: "sub over", text: w.stage_note}) : null,
+              w.conflicts && w.conflicts.length ? h("span", {class: "sub", text: "นับรวมสำเนาที่ซิงก์ชนกัน " + w.conflicts.length + " รายการแล้ว"}) : null),
+            h("td", {class: "nowrap", text: w.stage_since || "-"}),
+            h("td", null, isEnd(w) ? "-" : who(w.holder)),
+            h("td", {class: "nowrap", text: accepted(w)}),
+            h("td", null, last ? [h("span", {class: "nowrap", text: last.type + " "}), h("span", {class: hoTag(last), text: last.status}),
+              h("span", {class: "sub", text: last.at.slice(0, 10)})] : h("span", {class: "muted", text: "ยังไม่มี"})),
+            h("td", null, dueCell(w.due, !isEnd(w))),
+            h("td", {class: "num nowrap"}, String(oi.length), od ? h("span", {class: "sub over", text: "เกินกำหนด " + od}) : null, bl ? h("span", {class: "sub", text: "ติดขัด " + bl}) : null),
+            h("td", {class: "nowrap"}, (w.updated && w.updated.at || "").slice(0, 10), h("span", {class: "sub", text: w.updated && w.updated.by || ""}))));
+        });
+        ws.appendChild(wrap(wt));
+      } else {
+        ws.appendChild(emptyWith("ไม่มีงานตรงกับตัวกรอง \"" + wsel.options[wsel.selectedIndex].text + "\"", "แสดงงานทั้งหมด",
+          function () { S.works = ""; render(); document.getElementById("f-works").focus(); }));
+      }
+      ws.appendChild(h("ul", {class: "legend", "aria-label": "คำอธิบายสัญลักษณ์"},
+        h("li", null, h("span", {class: "sw sw--now"}), "ขั้นปัจจุบัน (แท่งสูง)"),
+        h("li", null, h("span", {class: "sw sw--past"}), "ขั้นก่อนหน้าที่มี Handoff เป็นหลักฐาน"),
+        h("li", null, h("span", {class: "sw sw--skip"}), "ขั้นก่อนหน้าที่ไม่พบ Handoff"),
+        h("li", null, h("span", {class: "sw"}), "ขั้นที่ยังไม่ถึง"),
+        h("li", null, h("span", {class: "over", text: "ตัวหนาสีอำพัน"}), "= เกินกำหนด (มีคำว่า เกินกำหนด กำกับเสมอ)")));
+    } else { ws.appendChild(h("p", {class: "empty", text: "ยังไม่มีงานที่ติดตาม"})); }
+
+    /* ---------- issues ---------- */
+    var is = section("issues", "Issue", "Bug คำถามที่รอคำตอบ งานย่อยหรือ Spike และความเสี่ยงที่ยอมรับ ของงานที่ติดตามทุกรหัสงาน เรียงรายการเกินกำหนดไว้บนสุด ตัวกรอง เกินกำหนด และ ครบกำหนดภายใน 7 วัน นับเฉพาะ Issue ที่ยังเปิดอยู่เสมอ");
+    if (issues.length) {
+      var F = {}, listEl = h("div"), countEl = h("p", {class: "count", role: "status", "aria-live": "polite"});
+      var sel = function (key, label, opts) {
+        var s = h("select", {id: "f-" + key});
+        s.appendChild(h("option", {value: "", text: "ทั้งหมด"}));
+        opts.forEach(function (o) { s.appendChild(h("option", {value: o[0], text: o[1]})); });
+        s.value = S[key];
+        if (s.value !== S[key]) { S[key] = ""; s.value = ""; }
+        s.addEventListener("change", function () { S[key] = s.value; S.shown = PAGE; draw(); });
+        F[key] = s;
+        return h("label", {for: "f-" + key}, label, s);
+      };
+      var uniq = function (list) { var seen = {}, outp = []; list.forEach(function (x) { if (!seen[x]) { seen[x] = 1; outp.push(x); } }); return outp; };
+      var closedBox = h("input", {type: "checkbox", id: "f-closed"}), q = h("input", {type: "search", id: "f-q", placeholder: "เช่น S-01"});
+      closedBox.checked = S.closed; q.value = S.q;
+      var reset = h("button", {type: "button", class: "btn btn--quiet", text: "ล้างตัวกรอง"});
+      is.appendChild(h("div", {class: "filters noprint", role: "group", "aria-label": "ตัวกรอง Issue"},
+        sel("type", "ประเภท", Object.keys(D.issue_types).map(function (k) { return [k, D.issue_types[k]]; })),
+        sel("status", "สถานะ", ["open", "doing", "blocked"].map(function (k) { return [k, D.issue_status[k]]; })),
+        sel("assignee", "ผู้รับผิดชอบ", uniq(issues.map(function (i) { return i.assignee || "-"; })).sort().map(function (a) { return [a, a === "-" ? "ยังไม่ระบุ" : who(a)]; })),
+        sel("work", "รหัสงาน", uniq(issues.map(function (i) { return i.work; })).map(function (x) { return [x, x]; })),
+        sel("severity", "ระดับ", ["critical", "high", "medium", "low"].map(function (k) { return [k, SEV[k]]; })),
+        sel("due", "กำหนด", [["over", "เกินกำหนด"], ["week", "ครบกำหนดภายใน 7 วัน"], ["none", "ไม่ได้กำหนดวัน"]]),
+        h("label", {for: "f-q"}, "ค้นหาในเรื่องและที่มา", q),
+        h("label", {class: "check", for: "f-closed"}, closedBox, "แสดงที่ปิดแล้วด้วย"), reset));
+      is.appendChild(countEl);
+      is.appendChild(listEl);
+      is.appendChild(h("ul", {class: "legend", "aria-label": "คำอธิบายประเภท Issue"},
+        h("li", null, h("span", {class: "mk mk--bug"}), "Bug: ข้อบกพร่องจากการทดสอบ"),
+        h("li", null, h("span", {class: "mk mk--question"}), "คำถาม: รอคำตอบหรือการตัดสินใจ"),
+        h("li", null, h("span", {class: "mk mk--task"}), "งาน: งานย่อยหรือ Spike"),
+        h("li", null, h("span", {class: "mk mk--risk"}), "ความเสี่ยง: Known Issue หรือความเสี่ยงที่ยอมรับ")));
+      var draw = function () {
+        var t = S.q.trim().toLowerCase();
+        var rows = issues.filter(function (i) {
+          var open = isOpenIssue(i);
+          if (!S.closed && !open) { return false; }
+          if (S.type && i.type !== S.type) { return false; }
+          if (S.status && i.status !== S.status) { return false; }
+          if (S.assignee && (i.assignee || "-") !== S.assignee) { return false; }
+          if (S.work && i.work !== S.work) { return false; }
+          if (S.severity && i.severity !== S.severity) { return false; }
+          /* due filters speak about work still to do: a closed issue is never overdue and never due soon */
+          var left = i.due ? days(TODAY, i.due) : null;
+          if (S.due === "over" && !(open && left !== null && left < 0)) { return false; }
+          if (S.due === "week" && !(open && left !== null && left >= 0 && left <= 7)) { return false; }
+          if (S.due === "none" && i.due) { return false; }
+          if (t && (i.id + " " + i.title + " " + (i.detail || "") + " " + (i.source || "")).toLowerCase().indexOf(t) < 0) { return false; }
+          return true;
+        });
+        rows.sort(function (a, b) {
+          var ac = isOpenIssue(a) ? 0 : 1, bc = isOpenIssue(b) ? 0 : 1;
+          if (ac !== bc) { return ac - bc; }
+          var ao = ac ? 0 : overdueDays(a.due), bo = bc ? 0 : overdueDays(b.due);
+          if (ao !== bo) { return bo - ao; }
+          var ad = a.due || "9999", bd = b.due || "9999";
+          if (ad !== bd) { return ad < bd ? -1 : 1; }
+          var as = SEV_RANK[a.severity], bs = SEV_RANK[b.severity];
+          if (as !== bs) { return (as === undefined ? 9 : as) - (bs === undefined ? 9 : bs); }
+          return a.id.localeCompare(b.id, undefined, {numeric: true});
+        });
+        var ro = rows.filter(isOpenIssue);
+        listEl.textContent = "";
+        /* found = everything that matches the filters; shown = the rows that are in the table right now */
+        var tell = function (shown) {
+          countEl.textContent = "พบ " + rows.length + " จาก " + issues.length + " รายการ | แสดงแล้ว " + shown
+            + " | ในผลที่พบ: เปิดอยู่ " + ro.length
+            + " | ติดขัด " + ro.filter(function (i) { return i.status === "blocked"; }).length
+            + " | เกินกำหนด " + ro.filter(function (i) { return overdueDays(i.due); }).length
+            + (rows.length > ro.length ? " | ปิดแล้ว " + (rows.length - ro.length) : "");
+        };
+        if (!rows.length) {
+          tell(0);
+          listEl.appendChild(emptyWith("ไม่มี Issue ตรงกับตัวกรองที่เลือก", "ล้างตัวกรอง", function () { reset.click(); F.type.focus(); }));
+          return;
+        }
+        var shown = printing ? rows.length : Math.min(S.shown, rows.length);
+        var it = issueTable(rows.slice(0, shown), true, "Issue ตามตัวกรอง");
+        tell(shown);
+        listEl.appendChild(wrap(it));
+        if (rows.length > shown) {
+          var more = moreButton(Math.min(PAGE, rows.length - shown), function () {
+            var from = shown, body = it.tBodies[0];
+            shown = Math.min(rows.length, shown + PAGE);
+            S.shown = shown;
+            var add = issueTable(rows.slice(from, shown), true, "").tBodies[0];
+            while (add.rows.length) { body.appendChild(add.rows[0]); }
+            tell(shown);
+            focusRow(body.rows[from]);
+            if (rows.length > shown) { more.textContent = "แสดงอีก " + Math.min(PAGE, rows.length - shown) + " รายการ"; } else { more.parentNode.removeChild(more); }
+          });
+          listEl.appendChild(more);
+        }
+      };
+      lists.issues = draw;
+      closedBox.addEventListener("change", function () { S.closed = closedBox.checked; S.shown = PAGE; draw(); });
+      var timer = null;
+      q.addEventListener("input", function () {   /* wait for a pause in typing before the table is rebuilt */
+        clearTimeout(timer);
+        timer = setTimeout(function () { S.q = q.value; S.shown = PAGE; draw(); }, 200);
+      });
+      reset.addEventListener("click", function () { resetIssueFilter(); Object.keys(F).forEach(function (k) { F[k].value = ""; }); closedBox.checked = false; q.value = ""; draw(); });
+      draw();
+    } else { is.appendChild(h("p", {class: "empty", text: "ยังไม่มี Issue ให้สั่ง AI เพิ่มเมื่อพบ Bug คำถามที่รอคำตอบ งานย่อย หรือความเสี่ยง (คำสั่ง track issue add)"})); }
+
+    /* ---------- detail: only the bars are drawn now, each body when it is first opened ---------- */
+    var ds = section("detail", "รายละเอียดต่อรหัสงาน", "ลำดับ Handoff เอกสาร Script และ Object และ Issue ของแต่ละรหัสงาน กดที่แถบเพื่อเปิดหรือปิด");
+    D.works.forEach(function (w) {
+      var s = stageBy[w.stage] || {pos: 0, label: w.stage}, oi = w.issues.filter(isOpenIssue).length;
+      var det = h("details", {class: "work", id: "w-" + w.id},
+        h("summary", null,
+          h("h3", {id: "wh-" + w.id, tabindex: "-1"}, h("span", {class: "work__id", text: w.id}), h("span", {class: "work__title", text: workTitle(w)})),
+          h("span", {class: "small muted", text: (s.pos ? "ขั้น " + s.pos + " " : "") + s.label + " | ผู้ถือ " + (w.holder || "-") + " | Issue เปิด " + oi})));
+      var build = function () { if (det.children.length < 2) { det.appendChild(workBody(w)); } };
+      builders[w.id] = function () { build(); var hd = det.querySelector("details.hist"); if (hd) { hd._fill(); } };
+      det.addEventListener("toggle", function () { S.open[w.id] = det.open; if (det.open) { build(); } });
+      if (S.open[w.id]) { det.open = true; build(); }
+      ds.appendChild(det);
+    });
+    if (!D.works.length) { ds.appendChild(h("p", {class: "empty", text: "ยังไม่มีงานที่ติดตาม"})); }
+
+    /* ---------- workload ---------- */
+    var ls = section("load", "ภาระงานต่อคนและบทบาท", "งานที่ถืออยู่และ Issue ที่เปิดอยู่ แยกตามผู้รับผิดชอบ รายการที่ส่งถึงบทบาทและยังไม่มีผู้รับแสดงเป็นแถวของบทบาท คอลัมน์สุดท้ายนับเฉพาะ Issue ไม่รวมงานที่เลยกำหนดส่ง");
+    var load = {}, order = [];
+    function slot(code) {
+      var k = (code || "-").toLowerCase();
+      if (!load[k]) { load[k] = {code: code || "", works: [], issues: []}; order.push(k); }
+      return load[k];
+    }
+    D.team.forEach(function (m) { slot(m.code); });
+    activeWorks.forEach(function (w) { slot(w.holder).works.push(w); });
+    openIssues.forEach(function (i) { slot(i.assignee).issues.push(i); });
+    var rowsL = order.map(function (k) { return load[k]; }).filter(function (r) { return r.works.length || r.issues.length || teamBy[r.code.toLowerCase()]; });
+    if (rowsL.length) {
+      var lt = table("ภาระงานต่อคนและบทบาท", [["ผู้รับผิดชอบ"], ["บทบาทในโครงการ"], ["งานที่ถือ"], ["Issue เปิด", "num"], ["Bug", "num"], ["คำถาม", "num"], ["งาน", "num"], ["ความเสี่ยง", "num"], ["ติดขัด", "num"], ["Issue เกินกำหนด", "num"]]);
+      rowsL.forEach(function (r) {
+        var m = teamBy[r.code.toLowerCase()], od = r.issues.filter(function (i) { return overdueDays(i.due); }).length;
+        var bl = r.issues.filter(function (i) { return i.status === "blocked"; }).length;
+        var wcell = h("td");
+        r.works.slice(0, 12).forEach(function (w, ix) { if (ix) { wcell.appendChild(document.createTextNode(", ")); } wcell.appendChild(workLink(w.id)); });
+        if (r.works.length > 12) { wcell.appendChild(document.createTextNode(" และอีก " + (r.works.length - 12))); }
+        if (!r.works.length) { wcell.appendChild(h("span", {class: "muted", text: "-"})); }
+        var cnt = function (t) { return String(r.issues.filter(function (i) { return i.type === t; }).length); };
+        lt.tBodies[0].appendChild(h("tr", null, h("th", {scope: "row", text: who(r.code)}),
+          h("td", {text: m ? m.roles.join(", ") : isRole(r.code) ? "ยังไม่มีผู้รับ" : "-"}), wcell,
+          h("td", {class: "num", text: String(r.issues.length)}), h("td", {class: "num", text: cnt("bug")}), h("td", {class: "num", text: cnt("question")}),
+          h("td", {class: "num", text: cnt("task")}), h("td", {class: "num", text: cnt("risk")}),
+          h("td", {class: "num", text: String(bl)}),
+          h("td", {class: "num" + (od ? " over" : ""), text: String(od)})));
+      });
+      ls.appendChild(wrap(lt));
+    } else { ls.appendChild(h("p", {class: "empty", text: "ยังไม่มีสมาชิกลงทะเบียนและยังไม่มีงาน"})); }
+  }
+
+  /* ---------- behaviour ---------- */
+  /* #w-REQ-001 and #REQ-001 both open that work item, build it if needed, scroll to it and put the focus on its heading. */
+  function openTarget() {
+    var id = "";
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+    var w = workBy[id.toLowerCase()] || (id.slice(0, 2) === "w-" ? workBy[id.slice(2).toLowerCase()] : null);
+    if (!w) { return; }
+    var el = document.getElementById("w-" + w.id), head = document.getElementById("wh-" + w.id);
+    if (!el) { return; }
+    S.open[w.id] = true;
+    el.open = true;
+    if (el.children.length < 2) { el.appendChild(workBody(w)); }
+    el.scrollIntoView();
+    if (head) { head.focus({preventScroll: true}); }
+  }
+  render();
+  window.addEventListener("hashchange", openTarget);
+  openTarget();
+  /* The page may stay open overnight: when it comes back into view on a new day, every day count is recomputed. */
+  function wake() { if (!document.hidden && today() !== TODAY) { render(); } }
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("focus", wake);
+  /* Paper has no "show more": for printing, the lists are drawn with every row that matches the filters. */
+  function allRows(on) {
+    if (printing === on) { return; }
+    printing = on;
+    Object.keys(lists).forEach(function (k) { lists[k](); });
+  }
+  document.getElementById("btn-print").addEventListener("click", function () { allRows(true); window.print(); });
+  var reopen = [];
+  window.addEventListener("beforeprint", function () {
+    allRows(true);
+    Object.keys(builders).forEach(function (k) { builders[k](); });
+    reopen = Array.prototype.filter.call(document.querySelectorAll("details"), function (d) { return !d.open; });
+    reopen.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener("afterprint", function () { reopen.forEach(function (d) { d.open = false; }); reopen = []; allRows(false); });
+})();
+</script>
+</body>
+</html>

@@ -97,6 +97,19 @@ def install_one(label: str, skills_dir: Path, dry: bool, explicit: bool) -> bool
     return True
 
 
+def codex_note() -> list:
+    """The one-time Codex setup (see nsteam.codex_setup_lines), with the real state folder of this machine.
+    Only text: config.toml is the user's own sandbox policy and is never edited by the installer."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("nsteam_install", MASTER / "scripts" / "nsteam.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.codex_setup_lines([mod.state_dir()], None)
+    except Exception:   # noqa: BLE001 - a note that cannot be made never stops an install
+        return []
+
+
 def main(argv=None) -> int:
     for s in (sys.stdout, sys.stderr):
         try:
@@ -129,12 +142,15 @@ def main(argv=None) -> int:
     claude_home = Path(os.environ["CLAUDE_CONFIG_DIR"]) if os.environ.get("CLAUDE_CONFIG_DIR") else Path.home() / ".claude"
     failures = 0
     targets = ("claude", "codex") if a.target == "both" else (a.target,)
+    codex_installed = False
     try:
         for t in targets:
             custom = a.claude_dir if t == "claude" else a.codex_dir
             path = Path(custom).expanduser() if custom else d[t]
             explicit = bool(custom) or a.target == t
             install_one(t, path, a.dry_run, explicit=explicit)
+            if t == "codex" and (path.parent.exists() or explicit):
+                codex_installed = True
             if names and (path.parent.exists() or explicit):
                 failures += deps.install_deps(names, manifest, MASTER, t, path, claude_home, a.dry_run, fetcher)
     finally:
@@ -148,6 +164,9 @@ def main(argv=None) -> int:
               "แล้วพิมพ์ว่า เริ่มงาน ถ้ายังไม่ได้ตั้งค่าโครงการ AI จะถามทีละข้อเพื่อสร้างโครงสร้างโฟลเดอร์ "
               "คัดลอก Skill ลงโครงการ และเติม PROJECT.md")
         print("ถ้า Claude Code หรือ Codex เปิดอยู่ ให้ปิดแล้วเปิดใหม่ เพื่อให้เห็น Skill ที่ติดตั้ง")
+        if "codex" in targets and codex_installed:
+            for line in codex_note():
+                print(line)
     return 1 if failures else 0
 
 

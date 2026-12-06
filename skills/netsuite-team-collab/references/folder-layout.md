@@ -16,7 +16,9 @@
 | `_claude/` | the AI layer, internal only | see below |
 
 `_claude/` contents: `TEAM.md`, `PROJECT.md`, `DECISIONS-FUNC.md`, `DECISIONS-TECH.md`,
-`handoff/`, generated `BOARD.md` and `DOCS.md`, `README_ทำงานร่วมกัน.md`, `nsteam.json`
+`handoff/`, `tracker/` (one folder per work ID with one event file per person and machine, changed only
+through `track` commands, see `references/tracker.md`), `team-log/` (role changes, written by `register`), generated `BOARD.md`, `DOCS.md` and `DASHBOARD.html` (the one-page
+work status, opened by double-click), `README_ทำงานร่วมกัน.md`, `nsteam.json`
 (mode and project name; do not edit), `_backup/` (copies of CLAUDE.md / AGENTS.md taken
 before the bootstrap block was inserted).
 
@@ -32,7 +34,8 @@ before the bootstrap block was inserted).
   `90-Admin/_archive/_รอยืนยัน_<date>/` after the PM agrees.
 - Work item IDs (`REQ-`, `GAP-`, `CR-`, `ISSUE-`, or the prefixes `PROJECT.md` section 4
   defines) appear in handoff names, branch names, commit messages and test evidence.
-  The Requirement Log stays the master list; the AI does not invent IDs.
+  The Requirement Log stays the master list; the AI does not invent IDs. Each work ID
+  gets one status folder `_claude/tracker/<WORKID>/`.
 - `40-Build/GIT.md` is a pointer: repository URL, branch convention, reviewers. No
   `.git` folder anywhere in the synced tree. `start` and `init` warn when they find one;
   tell the user and the TC, do not move or delete it yourself.

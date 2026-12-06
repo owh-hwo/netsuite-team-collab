@@ -6,11 +6,12 @@ description: >-
   SharePoint). Use it at the start of every session in a project folder that has
   `_claude/TEAM.md` or an nsteam block in CLAUDE.md / AGENTS.md, and whenever the user
   wants to hand work over, receive work, see what is waiting, register in a project,
-  set up or adopt a project folder, check the team board or the document register, or
-  record a team decision. Triggers on "handoff", "hand off", "ส่งต่องาน", "ส่งงาน",
+  set up or adopt a project folder, check the team board or the document register,
+  record a team decision, or track work status, issues, due dates and the dashboard. Triggers on "handoff", "hand off", "ส่งต่องาน", "ส่งงาน",
   "รับงาน", "งานค้าง", "มีงานอะไรถึงฉัน", "ทีม", "เริ่มงาน", "ลงทะเบียน", "TEAM.md",
   "BOARD", "สถานะงาน", "init project", "เปิดโปรเจกต์", "ตั้งค่าโครงการ", "สร้างโครงการ",
-  "สร้าง folder โครงการ", "ความจำกลาง", "ทะเบียนเอกสาร", "inbox", "skill ในโครงการ".
+  "สร้าง folder โครงการ", "ความจำกลาง", "ทะเบียนเอกสาร", "inbox", "skill ในโครงการ",
+  "ติดตามงาน", "tracker", "dashboard", "issue", "bug", "งานค้างของฉัน", "เกินกำหนด".
 ---
 
 # NetSuite Team Collaboration
@@ -48,6 +49,17 @@ Pass `--agent claude` or `--agent codex` to say which AI you are.
 | Regenerate the board | `$NS board` |
 | Regenerate the document register | `$NS docs` |
 | Forbidden-content check | `$NS scan <file>` or `$NS scan --text "<text>"` |
+| Track a new work item (from a Requirement Log row) | `$NS track new REQ-012 --title "<title>" [--module --type --priority --owner --due]` |
+| Change work fields (PM) | `$NS track set REQ-012 [--title --module --type --priority --owner --due]` |
+| Hold, cancel, resume (PM) | `$NS track stage REQ-012 --set HOLD\|CANCELLED\|resume` |
+| Progress note on a work item | `$NS track note REQ-012 "<text>"` |
+| Look at tracked work | `$NS track list [--open] [--mine]` / `$NS track show REQ-012` |
+| Work IDs with handoffs but not tracked | `$NS track sync` (writes nothing) |
+| Add an issue | `$NS track issue add REQ-012 --type bug\|question\|task\|risk --title "<text>" [--detail --assignee --severity --due --source]` |
+| Update / close / reopen an issue | `$NS track issue update REQ-012-SRP-02 --status doing --note "<text>"` / `$NS track issue close REQ-012-SRP-02 --resolution "<text>"` / `$NS track issue reopen REQ-012-SRP-02` |
+| List open issues | `$NS track issue list [--mine] [--work REQ-012] [--all]` |
+| Script / object IDs, document links | `$NS track object add REQ-012 --id <id> [--kind --name]` / `$NS track doc add REQ-012 --path "<project path>"` |
+| Rebuild the dashboard page | `$NS dashboard` |
 
 ## 1. Session start (every session)
 
@@ -59,9 +71,9 @@ Run `start` first and act on the first line.
 | `STATE: NOT_REGISTERED` | Run onboarding (section 2). |
 | `STATE: NO_IDENTITY` | Ask the user for their email. Never guess. Re-run with env `NSTEAM_EMAIL=<email>` and tell them to set it permanently (README_TH.md). |
 | `STATE: NO_PROJECT` | Run the project setup interview (section 6, `references/project-setup.md`). Create nothing until the user confirms the summary. |
+| `STATE: CODEX_SETUP` (exit code 1) | Codex may not write the local state folder. Show the user the printed steps and config block word for word; never edit `config.toml` yourself (`rules.md` 1). |
 
-Relay every line under `คำเตือน:` to the user. Do not fix sync-conflict copies or `.git`
-folders yourself; see `references/rules.md`.
+Relay every line under `คำเตือน:` to the user. Do not fix sync-conflict copies or `.git` folders yourself; see `references/rules.md`.
 
 Identity is the AI account of the machine: Claude Code `~/.claude.json`
 (`oauthAccount.emailAddress`), Codex `~/.codex/auth.json` (id_token payload), or the
@@ -73,11 +85,11 @@ Ask ONE question at a time, wait for each answer:
 
 1. Display name the team will see (suggest the account name if `start` showed one).
 2. Short code used in handoff file names: 1 to 12 letters or digits, no spaces, not
-   FC/TC/DEV/PM/ALL, not already in the list `start` printed. Thai is allowed.
+   FC/TC/DEV/PM/ALL, not in the list `start` printed (a code is never reused). Thai is OK.
 3. Role(s) in THIS project: FC, TC, DEV, PM. More than one is fine. Roles are per project.
 
-Then `register`, then `start` again. Registration needs no approval. A person edits only
-their own row of `_claude/TEAM.md`; never edit that file by hand for someone else.
+Then `register`, then `start` again. Registration needs no approval. `TEAM.md` is built
+from each person's own register events: change or leave (`--leave`) only via `register`.
 
 ## 3. Sending work (handoff)
 
@@ -141,7 +153,7 @@ When sources disagree: latest working file > central memory > handoff > personal
 the handoff section "เสนอขึ้นความจำกลาง" and let the owner decide. When editing as owner:
 re-read the file immediately before, change only the relevant section in place, never
 rewrite the whole file, tag `[ผู้ตัดสิน วันที่]`, mark status with `[ยืนยัน]`,
-`[สมมติฐาน]`, `[เปิด]` or `[TBD]`. `BOARD.md` and `DOCS.md` are generated: never edit them.
+`[สมมติฐาน]`, `[เปิด]` or `[TBD]`. `BOARD.md`, `DOCS.md` and `DASHBOARD.html` are generated: never edit them.
 
 ## 6. Setting up a project
 
@@ -184,6 +196,45 @@ one summary, get a yes, then run init with `--skills`, register, and fill `PROJE
    special arrows, bullets, long dashes or emoji.
 7. Write human-facing text in Thai, business-formal and plain.
 
+## 8. Work tracker and dashboard
+
+Each work ID has a folder `_claude/tracker/<WORKID>/` with one append-only event file
+per person and machine (`<CODE>@<machine>.jsonl`). Every read folds all files, so nobody
+writes a file that somebody else, or another machine, writes. The Requirement Log stays the list of work;
+the tracker never writes the Excel file. Format, rules, limits and the backfill
+procedure: `references/tracker.md`.
+
+- Change tracker data only through `track` commands. Never edit a `.jsonl` file or
+  `DASHBOARD.html` by hand, and never write them with a file tool. Your commands write
+  only the file of the current user.
+- New row in the Requirement Log: `track new` with title, module, type, priority and
+  owner copied from that row. Any member may do this.
+- The stage and the holder are worked out from the handoffs on every read and stored
+  nowhere. Nobody sets a stage by hand. The PM alone may put work on `HOLD`, cancel it,
+  or let it go on (`track stage <WORKID> --set HOLD|CANCELLED|resume`).
+- `DONE` comes only from the latest `PM-TC` handoff of the work ID: closed with a close
+  time by an author who was PM when sending AND closing. Only a PM creates, sends or
+  closes one. When anything is not certain, the page shows Deploy and a warning says why
+  ("ยังไม่รับรอง"); pass it on, never work around it.
+- Issue types: `bug` (defect from testing, an `FC-DEV` handoff, a FAIL in the evidence
+  workbook), `question` (open question or pending decision), `task` (task or spike),
+  `risk` (known issue or accepted risk). IDs carry the raiser: `REQ-012-SRP-01`.
+- Any registered member adds issues, notes, objects and documents. Closing or reopening
+  an issue: its assignee, its raiser, or the PM. Work fields after creation, `HOLD` and
+  `CANCELLED`: PM. When the command refuses, do not work around it; tell the user who
+  can do it.
+- When you find an open point while working (handoff section 5, an unticked checklist
+  item, an `[เปิด]` line), show it to the user and add it as an issue after they agree.
+- Every tracker or handoff change rebuilds `_claude/DASHBOARD.html`: one self-contained
+  page, internal only, opened by double-click from the synced folder. `start` prints
+  the user's open and overdue issues; tell the user. "บันทึกแล้ว <ID>" with a page
+  warning means the data IS saved: run only `dashboard`, never the same command again.
+- Copies and old files inside `_claude/tracker/` (`SRP@x (1).jsonl`, `SRP.jsonl`) are counted in
+  automatically. Never delete, rename or merge them; there is no merge command.
+- Warnings of the fold (a skipped line, an event that was not allowed, an issue ID
+  shown with a letter such as `REQ-012-SRP-03b`) are for the user: pass them on.
+- "กำลังถูกใช้โดยอีกคำสั่งหนึ่ง": run it again. Synced-folder or `machine-id` (other computer) error: ask the user (`rules.md` 1).
+
 ## References
 
 - `references/project-setup.md` - the setup interview: questions, recommended answers, build steps
@@ -191,6 +242,8 @@ one summary, get a yes, then run init with `--skills`, register, and fill `PROJE
   other NetSuite skills to use for the actual work
 - `references/handoff-types.md` - every type, its gate, checklist and an example
 - `references/folder-layout.md` - layout, what goes where, `_working`, adopt mode
+- `references/tracker.md` - work tracker: event files and the fold, stage model, commands,
+  permissions, backfill of an existing project, dashboard, sync limits
 - `references/rules.md` - sync safety, precedence, memory editing, confidentiality,
-  NetSuite access, emergency change
+  NetSuite access, emergency change; `references/pilot-check.md` - two-machine test
 - `README_TH.md` - guide for people (install, daily routine); `DESIGN.md` - why
