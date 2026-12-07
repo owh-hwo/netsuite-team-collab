@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
         snap = {}
         for p in sorted(root.rglob("*")):
             if p.is_file():
-                snap[str(p.relative_to(root))] = hashlib.md5(p.read_bytes()).hexdigest()
+                snap[p.relative_to(root).as_posix()] = hashlib.md5(p.read_bytes()).hexdigest()
         return snap
 
 
@@ -1361,7 +1361,10 @@ class TestTracker(Base):
                              ["DAN ที่เครื่อง 2", "FON ที่เครื่อง 1", "FON ที่เครื่อง 2", "TEE ที่เครื่อง 1", "ก่อนออฟไลน์"])
             self.assertEqual(sorted(i), ["REQ-012-DAN-01", "REQ-012-FON-01", "REQ-012-FON-02", "REQ-012-FON-02b", "REQ-012-TEE-01"])
             self.assertEqual((i["REQ-012-FON-01"]["status"], i["REQ-012-FON-01"]["resolution"]), ("closed", "ปิดที่เครื่อง 2"))
-            warns = self.dash_data(m)["warnings"]
+            # 0.6.5: an ID used twice is a sync note (nothing is missing), shown apart from the coverage warnings
+            dd = self.dash_data(m)
+            self.assertEqual(dd["warnings"], [])
+            warns = dd["notes"]
             self.assertEqual(len(warns), 1)
             self.assertIn("REQ-012-FON-02 ถูกใช้สองครั้ง", warns[0])
             self.assertIn("REQ-012-FON-02b", warns[0])
@@ -1581,7 +1584,9 @@ class TestTracker(Base):
         i = {x["id"]: x for x in d["issues"]}
         self.assertEqual([n["text"] for n in i["REQ-012-FON-01b"]["notes"]], ["บันทึกของเรื่องที่สอง"], "later events follow the issue, not the number")
         self.assertEqual(i["REQ-012-FON-01"]["notes"], [])
-        warns = self.dash_data()["warnings"]
+        dd = self.dash_data()
+        self.assertEqual(dd["warnings"], [])
+        warns = dd["notes"]     # 0.6.5: sync notes, kept apart from the coverage warnings
         self.assertEqual(len(warns), 2)
         self.assertIn("REQ-012-FON-01 ถูกใช้สองครั้ง", warns[0])
         self.assertIn("ยังอยู่ครบ", warns[0])
@@ -2238,8 +2243,8 @@ class TestHouseRules(unittest.TestCase):
         for ref in re.findall(r"`((?:references|templates|scripts)/[^`\s]+)`", text):
             self.assertTrue((SKILL / ref).exists(), ref)
 
-    def test_version_is_0_6_4(self):
-        self.assertEqual((SKILL / "VERSION").read_text(encoding="utf-8").strip(), "0.6.4")
+    def test_version_is_0_6_5(self):
+        self.assertEqual((SKILL / "VERSION").read_text(encoding="utf-8").strip(), "0.6.5")
 
     def test_no_placeholders_left_unrendered(self):
         known = {"PROJECT_NAME", "DATE", "FOLDER_MAP", "MODE_NOTE", "TOPIC", "STATUS", "TYPE", "TYPE_TITLE", "GATE",

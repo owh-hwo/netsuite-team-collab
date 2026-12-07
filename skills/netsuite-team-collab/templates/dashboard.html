@@ -91,6 +91,7 @@ section > h2{margin-bottom:.35rem}
 /* notices */
 .notice{border:1px solid var(--hold);background:var(--hold-soft);padding:.6rem .9rem;font-size:.9375rem;margin-top:1.2rem}
 .notice ul{margin:.2rem 0 0;padding-left:1.2rem}
+.notice.note{border-color:var(--rule-strong);background:var(--surface)}
 .empty{border:1px dashed var(--rule-strong);padding:1.1rem 1.2rem;color:var(--ink-2);max-width:60rem}
 .empty .btn{margin-left:.8rem}
 
@@ -643,6 +644,13 @@ footer p{max-width:70rem}
       D.untracked.forEach(function (u) { n.lastChild.appendChild(h("li", {text: "รหัสงาน " + u.id + " มี Handoff " + u.handoffs + " ไฟล์ แต่ยังไม่ถูกติดตาม จึงไม่อยู่ในตารางงานและไม่มี Issue ให้สั่ง AI สร้างด้วย track new จากแถวใน Requirement Log"})); });
       D.warnings.forEach(function (x) { n.lastChild.appendChild(h("li", {text: x})); });
       app.appendChild(n);
+    }
+    /* how sync went, with nothing missing (an issue number used twice and given a letter): information, not a
+       gap in the data, so it is kept apart from the box above and does not alarm */
+    if ((D.notes || []).length) {
+      var nn = h("div", {class: "notice note", role: "note"}, h("b", {text: "หมายเหตุการซิงก์ (ข้อมูลครบ ไม่ต้องแก้ไข)"}), h("ul"));
+      D.notes.forEach(function (x) { nn.lastChild.appendChild(h("li", {text: x})); });
+      app.appendChild(nn);
     }
 
     /* ---------- today ---------- */

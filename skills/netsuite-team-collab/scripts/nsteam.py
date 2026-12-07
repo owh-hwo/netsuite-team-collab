@@ -156,6 +156,30 @@ def read_text(p: Path) -> str:
     return p.read_bytes().decode("utf-8-sig")
 
 
+STALE_TMP_SECONDS = 600
+
+
+def clear_stale_temps(p: Path) -> None:
+    """Remove temp files of earlier writes of p that never finished (a process killed between writing its temp
+    file and the rename). Only siblings named .<p.name>.nsteam-tmp*, and only when older than 10 minutes: a write
+    takes milliseconds, so a temp file that old belongs to no running process on any machine. The file's time is
+    the time of the machine that wrote it (sync keeps it). Never fails the caller."""
+    prefix = ".%s.nsteam-tmp" % p.name
+    try:
+        entries = list(os.scandir(p.parent))
+    except OSError:
+        return
+    limit = time.time() - STALE_TMP_SECONDS
+    for e in entries:
+        if not e.name.startswith(prefix):
+            continue
+        try:
+            if e.is_file(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mtime < limit:
+                os.unlink(e.path)
+        except OSError:
+            pass
+
+
 def atomic_write(p: Path, text: str, keep_bom_of: bytes | None = None) -> None:
     """Write through a temp file in the same folder, then rename over the target."""
     data = text.encode("utf-8")
@@ -172,6 +196,7 @@ def atomic_write(p: Path, text: str, keep_bom_of: bytes | None = None) -> None:
             except OSError:
                 pass
         os.replace(tmp, p)
+        clear_stale_temps(p)
     finally:
         if tmp.exists():
             try:
@@ -733,7 +758,9 @@ def template(name: str) -> str:
     p = TEMPLATES / name
     if not p.exists():
         raise Fail("ไม่พบแม่แบบ %s ใน Skill (ติดตั้งไม่ครบ ให้รัน install.py ใหม่)" % name)
-    return read_text(p)
+    # A checkout with CRLF line ends (git on Windows with core.autocrlf) must give the same text as one with LF;
+    # otherwise every init rewrites the CLAUDE.md and AGENTS.md blocks.
+    return read_text(p).replace("\r\n", "\n")
 
 
 def version_tuple(s: str):
@@ -2412,6 +2439,9 @@ EVENT_KINDS = ("work.create", "work.set", "work.note", "issue.add", "issue.updat
                "issue.reopen", "doc.add", "doc.rm", "object.add", "object.rm", "stage.set")
 STAGE_SET = ("HOLD", "CANCELLED", "RESUME")
 DASH_SCHEMA = 2
+# A line that starts with this is information about how sync went (nothing is missing), not a coverage warning:
+# the page shows it apart, under its own calm heading.
+SYNC_NOTE = "หมายเหตุการซิงก์: "
 # key, position in the pipeline (0 = outside), label, role that does the work
 STAGES = [
     ("FC_SPEC", 1, "Functional Spec", "FC"),
@@ -2889,7 +2919,7 @@ def fold_work(wid: str, dirs: list, team: list, roles_at=None) -> dict:
                 # the same person added issues on two machines that had not synced: both stay, the later one
                 # gets a letter after its number
                 iid = next(want + s for s in collision_suffixes() if (want + s).casefold() not in used)
-                warns.append("รหัส Issue %s ถูกใช้สองครั้ง (ผู้แจ้ง %s เพิ่ม Issue จากสองเครื่องที่ยังไม่ซิงก์กัน) ทั้งสองรายการยังอยู่ครบ "
+                warns.append(SYNC_NOTE + "รหัส Issue %s ถูกใช้สองครั้ง (ผู้แจ้ง %s เพิ่ม Issue จากสองเครื่องที่ยังไม่ซิงก์กัน) ทั้งสองรายการยังอยู่ครบ "
                              "รายการที่เพิ่มทีหลังแสดงเป็น %s | %s" % (want, by, iid, f["title"]))
             used[iid.casefold()] = ev["id"]
             i = dict(f, key=ev["id"], id=iid, type=ev["type"], status="open", severity=sev,
@@ -3335,6 +3365,7 @@ def replace_file(path: Path, data: bytes) -> None:
         for attempt in range(5):
             try:
                 os.replace(str(tmp), str(path))
+                clear_stale_temps(path)
                 break
             except PermissionError:     # Windows: the sync client holds the file for a moment
                 if attempt == 4:
@@ -3698,7 +3729,8 @@ def build_dashboard_data(proj: Path) -> dict:
         "problems": {"trackers": [{"name": b["file"], "reason": b["reason"]} for b in view["broken"]]
                      + [{"name": n, "reason": "รูปแบบเก่าของรุ่น 0.5.x"} for n in view["old"]],
                      "handoffs": bad_handoffs},
-        "warnings": warns,
+        "warnings": [x for x in warns if not x.startswith(SYNC_NOTE)],
+        "notes": [x[len(SYNC_NOTE):] for x in warns if x.startswith(SYNC_NOTE)],
     }
 
 
@@ -3889,7 +3921,7 @@ def issue_line(i: dict) -> str:
 
 def print_warnings(lines: list, limit: int = 20) -> None:
     for x in lines[:limit]:
-        out("คำเตือน: " + x)
+        out(("หมายเหตุ: " + x[len(SYNC_NOTE):]) if x.startswith(SYNC_NOTE) else ("คำเตือน: " + x))
     if len(lines) > limit:
         out("คำเตือน: และอีก %d รายการ (ดูทั้งหมดได้ในส่วนบนของ _claude/%s)" % (len(lines) - limit, DASH_NAME))
 

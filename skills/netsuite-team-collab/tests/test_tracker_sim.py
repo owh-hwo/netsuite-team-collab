@@ -2680,5 +2680,72 @@ class Sim(unittest.TestCase):
         self.assertFalse((Path(os.environ["NSTEAM_HOME"]) / ".codex").exists(), "config.toml is never written by the tool")
 
 
+class Pilot065(unittest.TestCase):
+    """0.6.5: findings of the first real Mac + Windows pilot."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="nsteam-065-")).resolve()
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+    def test_065_stale_temp_of_a_killed_write_is_cleared_by_the_next_write(self):
+        target = self.d / "SQA@k3m7qa2x.jsonl"
+        target.write_bytes(b"old\n")
+        old_tmp = self.d / (".%s.nsteam-tmp56651" % target.name)        # left by a process killed before the rename
+        fresh_tmp = self.d / (".%s.nsteam-tmp777" % target.name)        # may belong to a write running right now
+        other = self.d / ".WIN@p5w2n6yd.jsonl.nsteam-tmp15516"          # temp file of another file: not ours to judge
+        for f in (old_tmp, fresh_tmp, other):
+            f.write_bytes(b"partial")
+        past = time.time() - ns.STALE_TMP_SECONDS - 60
+        os.utime(old_tmp, (past, past))
+        os.utime(other, (past, past))
+        ns.replace_file(target, b"new\n")
+        self.assertEqual(target.read_bytes(), b"new\n")
+        self.assertFalse(old_tmp.exists())
+        self.assertTrue(fresh_tmp.exists(), "a young temp file may belong to a running write: never removed")
+        self.assertTrue(other.exists())
+        # the same for atomic_write (pages, TEAM.md, CLAUDE.md)
+        page = self.d / "DASHBOARD.html"
+        page_tmp = self.d / ".DASHBOARD.html.nsteam-tmp42"
+        page_tmp.write_bytes(b"x")
+        os.utime(page_tmp, (past, past))
+        ns.atomic_write(page, "<html></html>")
+        self.assertFalse(page_tmp.exists())
+
+    def test_065_templates_checked_out_with_crlf_give_the_same_block(self):
+        crlf = self.d / "templates"
+        shutil.copytree(ns.TEMPLATES, crlf)
+        for f in crlf.rglob("*.md"):
+            f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        lf_block = ns.bootstrap_block("claude")
+        with mock.patch.object(ns, "TEMPLATES", crlf):
+            crlf_block = ns.bootstrap_block("codex"), ns.bootstrap_block("claude")
+        self.assertNotIn("\r", crlf_block[1])
+        self.assertEqual(crlf_block[1], lf_block)
+        # init run twice on a CRLF checkout keeps the block as it is (Windows git with core.autocrlf)
+        md = self.d / "CLAUDE.md"
+        backup = self.d / "_backup"
+        with mock.patch.object(ns, "TEMPLATES", crlf):
+            self.assertEqual(ns.upsert_block(md, ns.bootstrap_block("claude"), backup), "สร้าง")
+            self.assertEqual(ns.upsert_block(md, ns.bootstrap_block("claude"), backup), "คงเดิม")
+        self.assertFalse(backup.exists())
+
+    def test_065_repo_pins_lf_line_ends(self):
+        ga = SKILL.parent.parent / ".gitattributes"
+        if not (SKILL.parent.parent / "install.py").exists():
+            self.skipTest("not inside the repository layout")
+        self.assertIn("eol=lf", ga.read_text(encoding="utf-8"))
+
+    def test_065_id_used_twice_is_a_sync_note_not_a_coverage_warning(self):
+        # the page data split itself is tested in test_nsteam (dash_data()["notes"]); here: the page and the CLI
+        tpl = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        self.assertIn("หมายเหตุการซิงก์ (ข้อมูลครบ ไม่ต้องแก้ไข)", tpl)
+        self.assertIn("D.notes", tpl)
+        self.assertTrue(ns.SYNC_NOTE)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ns.print_warnings([ns.SYNC_NOTE + "x ถูกใช้สองครั้ง", "อ่านไม่ได้"])
+        self.assertEqual(buf.getvalue().splitlines(), ["หมายเหตุ: x ถูกใช้สองครั้ง", "คำเตือน: อ่านไม่ได้"])
+
+
 if __name__ == "__main__":
     unittest.main()

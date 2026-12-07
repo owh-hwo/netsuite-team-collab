@@ -384,7 +384,11 @@ For a project that already has handoffs when the tracker arrives.
 
 - One HTML file with inline CSS and JavaScript and the data embedded as JSON
   (`schema` 2: `project`, `stages`, `steps`, `team`, `works`, `untracked`, `broken`,
-  `problems`, `warnings`). No network request of any kind, no web fonts. Open it by
+  `problems`, `warnings`, `notes`). `notes` (0.6.5) holds sync notes where nothing is
+  missing, such as an issue number used twice and given a letter; the page shows them in
+  a grey box apart from `warnings`, and the CLI prints them as `หมายเหตุ:`. Temp files
+  `.<name>.nsteam-tmp*` left by a killed write are removed by the next successful write
+  of that file once they are older than 10 minutes. No network request of any kind, no web fonts. Open it by
   double-click from the synced folder on the machine (Finder or File Explorer). The
   Drive website shows the source text, not the page.
 - Content, top to bottom: what the page could not read | "ต้องตามวันนี้" | counts and
