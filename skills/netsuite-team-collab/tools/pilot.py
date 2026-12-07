@@ -199,7 +199,8 @@ def run(a, n, script, project, wid, actor, must, invoke, snapshot, digest) -> in
         must(m, "หน้า Dashboard ไม่มีข้อมูลฝังอยู่ (ไฟล์อาจมาไม่ครบ)")
         data = json.loads(m[1])
         n.forget(project)
-        fresh = json.loads(json.dumps(n.build_dashboard_data(project), ensure_ascii=False))
+        # the weekly figures end on the day the page was built: the fresh reading uses that same day
+        fresh = json.loads(json.dumps(n.build_dashboard_data(project, asof=(data.get("trend") or {}).get("asof")), ensure_ascii=False))
         diffs = []
         shown = {x["id"]: x for x in data.get("works", [])}
         for fw in fresh["works"]:

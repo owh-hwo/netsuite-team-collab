@@ -2438,7 +2438,8 @@ EVENT_V = 1
 EVENT_KINDS = ("work.create", "work.set", "work.note", "issue.add", "issue.update", "issue.note", "issue.close",
                "issue.reopen", "doc.add", "doc.rm", "object.add", "object.rm", "stage.set")
 STAGE_SET = ("HOLD", "CANCELLED", "RESUME")
-DASH_SCHEMA = 2
+DASH_SCHEMA = 3
+TREND_WEEKS = 8
 # A line that starts with this is information about how sync went (nothing is missing), not a coverage warning:
 # the page shows it apart, under its own calm heading.
 SYNC_NOTE = "หมายเหตุการซิงก์: "
@@ -2783,6 +2784,7 @@ def fold_work(wid: str, dirs: list, team: list, roles_at=None) -> dict:
             return cur.get(nfc(code).casefold())
     w = {"id": wid, "title": "", "module": "", "type": "", "priority": "", "owner": "", "due": "", "note": "",
          "created": {}, "updated": {}, "issues": [], "objects": [], "docs": [], "history": [], "stage_set": None,
+         "stage_sets": [],
          "files": [], "copies": [], "unread": [], "warnings": [], "last_at": None, "listed": True, "left_out": 0}
     warns = w["warnings"]
     seen = {}       # event id -> [(canonical text, event, file, line)], one entry per DIFFERENT content
@@ -2923,7 +2925,7 @@ def fold_work(wid: str, dirs: list, team: list, roles_at=None) -> dict:
                              "รายการที่เพิ่มทีหลังแสดงเป็น %s | %s" % (want, by, iid, f["title"]))
             used[iid.casefold()] = ev["id"]
             i = dict(f, key=ev["id"], id=iid, type=ev["type"], status="open", severity=sev,
-                     raised_by=by, raised_at=at, notes=[], closed_at="", closed_by="", resolution="")
+                     raised_by=by, raised_at=at, notes=[], closed_at="", closed_by="", resolution="", closes=[])
             issues[ev["id"]] = i
             w["issues"].append(i)
             hist(ev, "issue-add", "%s | %s | %s" % (iid, i["type"], i["title"]))
@@ -2971,12 +2973,17 @@ def fold_work(wid: str, dirs: list, team: list, roles_at=None) -> dict:
                     hist(ev, "issue-close", "%s | ปิดอยู่แล้วโดย %s จึงคงผลเดิม | %s" % (i["id"], i["closed_by"], text))
                     return
                 i.update({"status": ISSUE_CLOSED, "closed_at": at, "closed_by": by, "resolution": text})
+                # every close that took effect, with the time it was opened again ("" = it still stands): what
+                # the weekly figures and the count of 7 days ago are read from. Nothing else reads it.
+                i["closes"].append([at, ""])
                 hist(ev, "issue-close", "%s | %s" % (i["id"], text))
             else:
                 if i["status"] != ISSUE_CLOSED:
                     hist(ev, "issue-reopen", "%s | เปิดอยู่แล้ว" % i["id"])
                     return
                 i.update({"status": "open", "closed_at": "", "closed_by": ""})
+                if i["closes"]:
+                    i["closes"][-1][1] = at
                 if text:
                     i["notes"].append({"at": at, "by": by, "text": "เปิดใหม่: " + text})
                 hist(ev, "issue-reopen", "%s%s" % (i["id"], " | " + text if text else ""))
@@ -3022,6 +3029,8 @@ def fold_work(wid: str, dirs: list, team: list, roles_at=None) -> dict:
                 skip(ev, "ข้อมูลผิดรูป")
                 return
             w["stage_set"] = {"value": ev["value"], "at": at, "by": by}
+            # every one of them in the order they were applied, with the moment: the days on hold are read from it
+            w["stage_sets"].append({"value": ev["value"], "at": at, "by": by, "abs": ev["at"]})
             hist(ev, "stage-set", {"HOLD": "PM พักงาน", "CANCELLED": "PM ยกเลิกงาน", "RESUME": "PM ให้งานเดินต่อตาม Handoff"}[ev["value"]])
 
     for ev, rel, no, dup in events:
@@ -3163,10 +3172,13 @@ def unsure_handoffs(items, bad, wid: str) -> list:
     return sorted(set(names))
 
 
-def derive_stage(wid: str, since: str, stage_set, hs: list, is_pm, unsure=(), tz_problem: str = "", contested=None):
+def derive_stage(wid: str, since: str, stage_set, hs: list, is_pm, unsure=(), tz_problem: str = "", contested=None,
+                 sets=None):
     """Stage, holder and dates of one work ID, worked out from its handoffs (in event order) and from what the PM
     set (HOLD, CANCELLED, resume). Nothing of this is stored. Returns (dict, [warnings]).
     is_pm(code, moment) says whether that person had the PM role then; unsure = unsure_handoffs() of the work ID.
+    sets = every stage.set of the PM in the order they were applied (fold_work "stage_sets"); it only shapes
+    stage_log (the days on hold), the stage itself comes from stage_set, the last of them.
 
     DONE is shown only when it is certain: the LATEST PM-TC handoff of the work ID is closed, it was written by
     a member with the PM role (only the author can close a handoff), and the file records when it was closed.
@@ -3253,9 +3265,103 @@ def derive_stage(wid: str, since: str, stage_set, hs: list, is_pm, unsure=(), tz
                     pos.add(8)
                     s.update({"stage": "DONE", "holder": "", "holder_since": "", "stage_since": when(h["closed_at"])[:10]})
         s["evidence"] = sorted(pos)
+    # 0.7.0, for the page only: the stages the work went through, each with the date it was entered. The dates
+    # are the dates the handoffs were sent (DONE: the date the PM closed the last PM-TC; HOLD, CANCELLED and the
+    # way back: the date the PM set it), never anything else.
+    # Days on hold are a stay of their own. While work is on hold (or cancelled) a handoff moves no stay: the
+    # stage the handoffs give is entered on the day the PM lets the work go on, so a stage never counts the
+    # days the work was put aside.
+    marks = [(g["sent_at"], TYPE_STAGE[g["type"]], when(g["sent"])[:10]) for g in gates]
+    if s["stage"] == "DONE":
+        marks.append((gates[-1].get("closed_abs"), "DONE", s["stage_since"]))
+    todo = list(sets if sets is not None else ([dict(stage_set, abs="")] if stage_set else []))
+    log, auto, off = [("FC_SPEC", since)], "FC_SPEC", ""
+
+    def pm_sets(until):
+        nonlocal off
+        while todo:
+            t = parse_at(todo[0].get("abs"))
+            # a set without a moment that can be read (or after the last handoff) comes after the handoffs
+            if until is not None and (t is None or t >= until):
+                break
+            x = todo.pop(0)
+            if x["value"] in ("HOLD", "CANCELLED"):
+                off = x["value"]
+                log.append((off, x["at"][:10]))
+            elif off:
+                off = ""
+                log.append((auto, x["at"][:10]))
+    for t, key, day in marks:
+        if t is not None:
+            pm_sets(t)
+        auto = key
+        if not off:
+            log.append((key, day))
+    pm_sets(None)
     if stage_set and stage_set["value"] in ("HOLD", "CANCELLED"):
         s.update({"stage": stage_set["value"], "stage_source": "manual", "stage_since": stage_set["at"][:10]})
+    s["stage_log"] = stage_log(log)
     return s, warns
+
+
+def _day(v):
+    """The date at the start of a stamp ('2026-12-01 09:00', '2026-12-01T09:00:00+07:00'), or None."""
+    try:
+        return dt.date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def stage_log(steps: list) -> list:
+    """[(stage key, date entered)] in the order things happened -> [{"stage", "pos", "from", "to", "days"}].
+    Two entries in a row for the same stage are one stay. "to" and "days" are empty ("" and None) for the last
+    entry: the work is still there, and how long depends on the day the page is read. A stay whose dates
+    cannot be read, or that ends before it starts (clocks differ), counts 0 days. Nothing here reads the clock."""
+    rows = []
+    for key, since in steps:
+        if rows and rows[-1]["stage"] == key:
+            continue
+        rows.append({"stage": key, "pos": STAGE_INFO[key][1], "from": since or "", "to": "", "days": None})
+    for a, b in zip(rows, rows[1:]):
+        x, y = _day(a["from"]), _day(b["from"])
+        a["to"] = b["from"]
+        a["days"] = max(0, (y - x).days) if x and y else 0
+    return rows
+
+
+def issue_trend(works: list, asof: dt.date, weeks: int = TREND_WEEKS) -> dict:
+    """Issues opened and closed per week, and how many were open 7 days before asof. Read from the history of
+    each issue, not from its present state:
+    - opened: the issue was raised in the week;
+    - closed: the issue was closed in the week, whatever happened to it later. An issue that was opened again
+      and closed again counts again in the week of the new close; two closes of one issue inside one week are
+      one issue closed that week (the number is the number of issues the week's list shows);
+    - open on a day: raised on or before that day, and not closed at the end of it (a close that was opened
+      again on or before that day does not count: a reopened issue is open).
+    The weeks are 7-day windows that end on asof, oldest first. The same works and the same asof always give
+    the same answer. Days are the days of the writer's clock, as everywhere on the page."""
+    spans = []      # (day raised, [(day closed, day opened again or None)])
+    for w in works:
+        for i in w["issues"]:
+            r = _day(i.get("raised_at"))
+            if r is None:
+                continue
+            closes = i.get("closes")
+            if closes is None:      # an issue without its history: the close that stands is all there is
+                closes = [[i.get("closed_at"), ""]] if i.get("status") == ISSUE_CLOSED else []
+            spans.append((r, [(c, _day(o)) for c, o in ((_day(x[0]), x[1]) for x in closes) if c is not None]))
+
+    def open_on(day):
+        return sum(1 for r, cs in spans if r <= day and not any(c <= day and (o is None or o > day) for c, o in cs))
+    out_weeks = []
+    for k in range(weeks - 1, -1, -1):
+        end = asof - dt.timedelta(days=7 * k)
+        start = end - dt.timedelta(days=6)
+        out_weeks.append({"from": start.isoformat(), "to": end.isoformat(),
+                          "opened": sum(1 for r, _ in spans if start <= r <= end),
+                          "closed": sum(1 for _, cs in spans if any(start <= c <= end for c, _ in cs))})
+    return {"asof": asof.isoformat(), "weeks": out_weeks, "open_asof": open_on(asof),
+            "open_7d_ago": open_on(asof - dt.timedelta(days=7))}
 
 
 def load_tracker(proj: Path) -> dict:
@@ -3309,7 +3415,7 @@ def load_tracker(proj: Path) -> dict:
             continue        # an empty folder is not a work item yet
         s, ws = derive_stage(wid, w["created"].get("at", "")[:10], w["stage_set"], by_work.get(wid.casefold(), []),
                              is_pm, unsure_handoffs(items, bad, wid), tz_problem,
-                             lambda code: nfc(code).strip().casefold() in ts["contested"])
+                             lambda code: nfc(code).strip().casefold() in ts["contested"], w["stage_sets"])
         w.update(s)
         view["warnings"] += ws
         view["works"].append(w)
@@ -3677,7 +3783,10 @@ def handoff_view(h: dict) -> dict:
             "missing": "%d/%d" % (len(h["missing"]), h["total"]) if h["total"] else ""}
 
 
-def build_dashboard_data(proj: Path) -> dict:
+def build_dashboard_data(proj: Path, asof: str | None = None) -> dict:
+    """What the page shows. asof (YYYY-MM-DD) is the day the weekly figures end on; the default is today
+    (NSTEAM_NOW). Everything else is the fold and does not read the clock."""
+    day = (_day(asof) if asof else None) or now().date()
     items, bad_handoffs = load_handoffs(proj)
     view = load_tracker(proj)
     by_work = handoffs_by_work(items)
@@ -3691,6 +3800,7 @@ def build_dashboard_data(proj: Path) -> dict:
         d["created"], d["updated"] = w["created"], w["updated"]
         d["topic"] = main[-1]["topic"] if main else ""
         d["evidence"] = w["evidence"]
+        d["stage_log"] = w["stage_log"]
         d["issues"] = [{k: v for k, v in i.items() if k != "key"} for i in w["issues"]]
         d["objects"] = w["objects"]
         d["docs"] = []
@@ -3721,6 +3831,8 @@ def build_dashboard_data(proj: Path) -> dict:
         "steps": steps,
         "issue_types": ISSUE_TYPES, "issue_status": dict(ISSUE_OPEN, closed="ปิด"),
         "team": team, "works": out_works,
+        # derived for the charts, read-only (0.7.0)
+        "trend": issue_trend(out_works, day),
         "untracked": [{"id": u, "handoffs": len(by_work.get(u.casefold(), [])),
                        "list": [handoff_view(h) for h in by_work.get(u.casefold(), [])]}
                       for u in untracked_works(items, tracker_ids(view))],

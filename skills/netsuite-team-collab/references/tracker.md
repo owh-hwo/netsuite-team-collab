@@ -383,56 +383,127 @@ For a project that already has handoffs when the tracker arrives.
 ## 7. Dashboard
 
 - One HTML file with inline CSS and JavaScript and the data embedded as JSON
-  (`schema` 2: `project`, `stages`, `steps`, `team`, `works`, `untracked`, `broken`,
-  `problems`, `warnings`, `notes`). `notes` (0.6.5) holds sync notes where nothing is
+  (`schema` 3: `project`, `stages`, `steps`, `team`, `works`, `trend`, `untracked`,
+  `broken`, `problems`, `warnings`, `notes`). `notes` holds sync notes where nothing is
   missing, such as an issue number used twice and given a letter; the page shows them in
   a grey box apart from `warnings`, and the CLI prints them as `หมายเหตุ:`. Temp files
   `.<name>.nsteam-tmp*` left by a killed write are removed by the next successful write
-  of that file once they are older than 10 minutes. No network request of any kind, no web fonts. Open it by
+  of that file once they are older than 10 minutes. No network request of any kind, no
+  web fonts, no library: the charts are inline SVG drawn by the page script. Open it by
   double-click from the synced folder on the machine (Finder or File Explorer). The
   Drive website shows the source text, not the page.
-- Content, top to bottom: what the page could not read | "ต้องตามวันนี้" | counts and
-  work per stage | one row per tracked work ID with its pipeline | every issue with
-  filters, overdue first | per work ID: handoff sequence, document links, script and
-  object IDs, issues, history | workload per person and per role.
-- "ต้องตามวันนี้" lists overdue issues and work, blocked issues (shown apart from
-  merely open ones), what is due today, handoffs nobody has accepted and handoffs
-  waiting for their author to close. Each row gives the ID, what has to be done, whom
-  to chase and the days waiting or overdue. When the item sits with a role, the row
-  says "รอคนรับจาก DEV" and names the members who hold that role. The list shows 15
-  rows; "แสดงอีก" adds the rest to the same table and moves the focus to the first
-  new row before the button goes away.
-- The totals in the overview are links: each opens the matching filtered list. A
-  total of 0 opens that list empty, with a line that says so and a button back to the
-  full list; it never falls back to showing everything.
-- Coverage: work and issue totals count tracked work only ("งานที่ติดตาม"). The total
-  "Handoff รอรับ (ทุกรหัสงาน)" and the chase list count every readable handoff that
-  names a work ID: tracked work, work IDs not tracked yet (row marked
-  "ยังไม่ถูกติดตาม") and work IDs whose tracker folder could not be read (row marked
-  "อ่านข้อมูลติดตามไม่ได้"). The page does not read the Requirement Log, and says so.
-  Untracked work IDs and every warning of the fold are listed at the top.
+- Derived, read-only fields for the graphics (0.7.0). They change nothing in the
+  tracker and follow from the same fold:
+  - `trend`: `asof` (the day the page was built, from `NSTEAM_NOW`), `weeks` (8 windows
+    of 7 days that end on `asof`, oldest first, each with `from`, `to`, `opened`,
+    `closed`), `open_asof` and `open_7d_ago`. They are read from the history of each
+    issue (`closes` per issue: every close that took effect, with the time it was
+    opened again), not from its present state:
+    - `opened`: issues raised in the window.
+    - `closed`: issues closed in the window, whatever happened to them later. An issue
+      that was opened again and closed again counts again in the window of the new
+      close. Two closes of one issue inside one window count once, so the number is
+      the number of rows the window's list shows (`#issues?cfrom=...&cto=...&closed=1`
+      lists every issue with a close in the window, also one that is open again).
+    - `open_7d_ago`: issues that existed and were open at the end of the day 7 days
+      before `asof`. A reopened issue is open from the day it was reopened.
+  - `stage_log` per work: the stays in order, each with `stage`, `pos`, `from`, `to`,
+    `days`. The dates are the dates the handoffs were sent (`DONE`: the date the PM
+    closed the last PM-TC; `HOLD` and `CANCELLED`: the date the PM set it). The last
+    entry has no `to` and no `days`: the page counts those days from the reader's date.
+    Days on hold are a stay of their own and never count into a stage: when the PM
+    lets the work go on, the stage the handoffs give starts a new stay on that day
+    (the same stage as before the hold shows as a second round). A handoff sent while
+    the work is on hold starts no stay until then.
+  - The same files and the same `NSTEAM_NOW` always give the same data.
+    `build_dashboard_data(proj, asof=...)` pins the day, which `tools/pilot.py check`
+    uses to compare a page with a fresh fold. Because `trend` ends on the build day,
+    the first build on a new day rewrites the page.
+- Four views and a work view, chosen by the part of the address after `#`, so the
+  page works from `file://`, the browser's back and forward work, and a link opens a
+  view with its filter:
+  - `#overview` (default), `#works`, `#issues`, `#team`, `#REQ-012` (one work item;
+    `#w-REQ-012` of older links still opens it).
+  - Filters ride in the address, for example `#issues?type=bug&due=overdue`,
+    `#issues?assignee=TEE&group=work`, `#works?stage=3`, `#works?view=board`,
+    `#works?f=over&sort=-due`, `#overview?todo=wait&all=1`. Issue keys: `type`,
+    `status`, `assignee`, `work`, `severity`, `due` (`overdue`, `week`, `later`,
+    `none`), `q`, `closed`, `group` (`work`, `assignee`), `from` and `to` (raised
+    between), `cfrom` and `cto` (closed between). Work keys: `view`, `stage` (1 to 8,
+    `HOLD`, `CANCELLED`), `holder`, `f` (`active`, `over`, `wait`, `blocked`, `open`),
+    `sort` (`id`, `stage`, `holder`, `due`, `issues`; a leading `-` reverses).
+  - The tabs are links, the open one carries `aria-current="page"`. Every change of
+    view moves the focus to the heading of the view. A filter changed inside a view
+    updates the address without a new history step and without redrawing the view.
+    Only the open view is in the document.
+- Overview, top to bottom: what the page could not read | five figures (tracked work,
+  open issues with the change against 7 days before the build, overdue issues, waiting
+  handoffs, done) | "ต้องตามวันนี้" (5 rows, "ดูทั้งหมด" adds the rest) | work per stage |
+  issues opened and closed per week | open issues by type and due date | open issues
+  per person. Every figure and every chart mark is a link to the work or issue view
+  with the matching filter. A total of 0 opens that list empty, with a line that says
+  so, names the filter and offers a button back; it never falls back to showing
+  everything (a person or work ID without issues stays a filter). A due-date filter
+  lists open issues only, also when closed issues are shown. A weekly column of 0 is
+  no link and no tab stop; its number is on the chart and in the chart's table. After
+  every change of view the focus is on the heading of the view.
+- "ต้องตามวันนี้" lists overdue issues and work, blocked issues, what is due today,
+  handoffs nobody has accepted and handoffs waiting for their author to close. Each row
+  gives the ID, what has to be done, whom to chase and the days waiting or overdue.
+  When the item sits with a role, the row says "รอคนรับจาก DEV" and names the members
+  who hold that role.
+- Works view: a table (default) or a board, by a toggle. The choice is kept in
+  localStorage where the browser allows it and always in the address. Table: one row
+  per work with the 8-step strip, sort by column, filter by list, stage and holder,
+  100 rows at a time. Board: 8 columns, one per step, at most 8 cards each, then
+  "อีก N งาน", which opens the table filtered to that step. The remembered board is
+  for the plain `#works` only: an address with a filter (`f`, `stage`, `holder`) and
+  no `view=` opens the table, so every figure and chart mark that leads to the works
+  view shows exactly the rows it counted. `view=board` with a filter applies the
+  filter to the board, the stage filter included. An overdue card has an
+  amber left edge and an amber due line ("ส่ง 10 พ.ย. 69 | เกิน 12 วัน"), no filled block. Below about 900 px only
+  the table is offered. `HOLD` and `CANCELLED` are a line under the board.
+- Work view: header (ID, title, stage, holder, due with days left or overdue, module,
+  type, priority) | the stage timeline from `stage_log`: one row per step, a bar per
+  stay that starts on the entry date and is as long as the days spent there (the
+  open stay runs to today, a 0-day stay keeps a minimum width, steps not reached
+  say "ยังไม่ถึง" and have no bar), with "ดูเป็นตาราง" | issues of the work with open, overdue and closed counts |
+  handoffs, newest first, with links | documents and objects | history, the latest 20
+  and "ดูเพิ่ม". "พิมพ์งานนี้" prints this view alone: a one-work status report.
+- Issue view: the filters, a one-row bar of the filtered open issues by due date (each
+  part filters), then the table, optionally grouped by work or by assignee with a
+  count and a small bar by type per group. "ครบกำหนดภายใน 7 วัน" means due today up to
+  7 days ahead. Due filters never include closed issues. The result line gives "พบ"
+  (rows that match) and "แสดงแล้ว" (rows in the table now) apart.
+- Team view: one card per person (roles, work held, open issues with a bar by type,
+  overdue, handoffs waiting for them), then one card per role for what was sent to a
+  role and not taken yet. Most overdue first. The name opens that person's issues.
+- Dates are shown as `10 พ.ย. 69` (day, short Thai month, 2-digit Buddhist year; week
+  labels `2 พ.ย.`) by one formatter that reads the ISO text and uses no locale data.
+  The ISO date is in `title` and `datetime`; data, addresses, sort and filters stay ISO.
+- Charts: blue, teal, amber and grey from the iCE set; the four issue types are one
+  blue ramp and keep their shapes. No red, no pie or donut, no dark mode. Every chart
+  prints its numbers, has a one-sentence summary and "ดูเป็นตาราง".
+- Coverage: work and issue totals count tracked work only. "Handoff รอรับ" and the
+  chase list count every readable handoff that names a work ID: tracked work, work IDs
+  not tracked yet (row marked "ยังไม่ถูกติดตาม") and work IDs whose tracker folder
+  could not be read (row marked "อ่านข้อมูลติดตามไม่ได้"). The page does not read the
+  Requirement Log, and says so.
 - The page shows what the files say at the moment it is built. There is no saved
-  stage that could lag behind: a work row whose `DONE` cannot be certified says why.
-  A work row whose data includes sync-conflict copies says how many were counted in.
-- Issue filters: type, status (including ติดขัด), assignee, work ID, severity, due,
-  text. "ครบกำหนดภายใน 7 วัน" means due today up to 7 days ahead. "เกินกำหนด" and
-  "ครบกำหนดภายใน 7 วัน" never include closed issues, also when "แสดงที่ปิดแล้วด้วย"
-  is ticked. The result line gives "พบ" (rows that match the filters) and "แสดงแล้ว"
-  (rows in the table now) apart, and its other counts are about the rows found.
-- Overdue is computed from the date of the machine that opens the page, so the page
-  stays correct between rebuilds, and again when the page comes back into view on a
-  later day. The header shows when the data was written.
-- A work item's detail and its history are built when they are first opened; a link
-  to `DASHBOARD.html#REQ-012` opens that item and puts the focus on its heading. The
-  issue list shows 100 rows at a time; "แสดงอีก" adds rows and moves the focus to the
-  first new row. Printing shows every row that matches, not only the loaded ones.
+  stage that could lag behind: a work whose `DONE` cannot be certified says why.
+- Overdue and "days in the current step" are computed from the date of the machine
+  that opens the page, and again when the page comes back into view on a later day.
+  The weekly chart and the 7-day change are as of the build day, and say so.
+- Printing prints the open view with every row that matches, not only the loaded
+  ones. "พิมพ์ทุกส่วน" on the overview prints the four views, each from a new page.
+  A4 landscape.
 - A handoff command prints the handoff result first. If the page then fails, that is a
   separate line (`DASHBOARD: สร้างหน้าไม่สำเร็จ ...`) which says the handoff went
   through: do not send it again, run `dashboard` later.
 - Document links are relative (`../40-Build/...`), percent-encoded, and work on macOS
   and Windows as long as the page stays in `_claude/` of the synced project folder.
-- Light theme, prints on A4 landscape (the button in the header, or the browser's
-  print command), keyboard operable.
+- `tools/synth.py <folder>` builds a synthetic project (100 work IDs, 500 issues,
+  8 weeks) for looking at the page. It writes only inside the folder it is given.
 
 ## 8. Sync safety and limits
 

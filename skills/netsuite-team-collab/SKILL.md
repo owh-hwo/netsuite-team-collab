@@ -226,7 +226,7 @@ procedure: `references/tracker.md`.
 - When you find an open point while working (handoff section 5, an unticked checklist
   item, an `[เปิด]` line), show it to the user and add it as an issue after they agree.
 - Every tracker or handoff change rebuilds `_claude/DASHBOARD.html`: one self-contained
-  page, internal only, opened by double-click from the synced folder. `start` prints
+  page (views ภาพรวม งาน Issue ทีม; `DASHBOARD.html#REQ-012` opens one work), internal only, opened by double-click. `start` prints
   the user's open and overdue issues; tell the user. "บันทึกแล้ว <ID>" with a page
   warning means the data IS saved: run only `dashboard`, never the same command again.
 - Copies and old files inside `_claude/tracker/` (`SRP@x (1).jsonl`, `SRP.jsonl`) are counted in

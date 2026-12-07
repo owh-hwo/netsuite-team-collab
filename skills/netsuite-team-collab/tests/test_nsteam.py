@@ -4,6 +4,7 @@
 Run:  python3 -m unittest discover -s tests -v      (Windows: python ...)
 """
 import base64
+import datetime as dt
 import hashlib
 import json
 import os
@@ -1102,7 +1103,7 @@ class TestTracker(Base):
         self.assertEqual(text.count("</script>"), 2, "data cannot close the script element")
         self.assertIsNone(TestHouseRules.FORBIDDEN.search(text))
         d = self.dash_data()
-        self.assertEqual((d["schema"], d["project"]["name"]), (2, "ACME"))
+        self.assertEqual((d["schema"], d["project"]["name"]), (3, "ACME"))
         self.assertEqual([m["code"] for m in d["team"]], ["FON", "TEE", "DAN", "PIM"])
         self.assertNotIn("example.com", text, "no email addresses in the page")
         w = d["works"][0]
@@ -1122,10 +1123,14 @@ class TestTracker(Base):
         self.assertTrue(hh.startswith("handoff/20261201-0900_FON%E0%B8%96%E0%B8%B6%E0%B8%87TC_REQ-012_"), hh)
         self.assertTrue((base / unquote(hh)).is_file())
         # rebuilt only when the content changes; the time stamp alone does not count
-        self.clock = "2026-12-09T15:00"
+        self.clock = "2026-12-01T15:00"
         before = self.snapshot(self.proj / "_claude")
         self.assertIn("ไม่เปลี่ยน", self.run_ns("dashboard", ok=0).stdout)
         self.assertEqual(before, self.snapshot(self.proj / "_claude"))
+        # 0.7.0: the weekly figures end on the day the page is built, so a new day is new content
+        self.clock = "2026-12-09T15:00"
+        self.assertIn("เขียนใหม่", self.run_ns("dashboard", ok=0).stdout)
+        self.assertEqual(self.dash_data()["trend"]["asof"], "2026-12-09")
         self.run_ns("track", "note", "REQ-012", "คืบหน้า", ok=0)
         self.assertIn('content="2026-12-09 15:00"', self.dash())
         # the tracker folder is gone (not synced yet, moved): the page that shows work is not replaced by an empty one
@@ -1974,7 +1979,41 @@ class TestTracker(Base):
             for by, evs in rows.items():
                 (d / (by + ".jsonl")).write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in evs), encoding="utf-8")
 
+    def browser(self, part="", width=1440, proj=None, locale=None, init=""):
+        """A page of headless Chromium on the dashboard, with the clock of the browser fixed at 2026-12-10 09:00
+        and window.print replaced by a counter. Skips the test when there is no browser."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            try:
+                from playwright.sync_api import sync_playwright
+            except ImportError:
+                self.skipTest("page generated and checked; no browser here")
+            with sync_playwright() as p:
+                try:
+                    b = p.chromium.launch()
+                except Exception as e:   # noqa: BLE001
+                    self.skipTest("browser not available: %s" % e)
+                pg = b.new_page(viewport={"width": width, "height": 900}, locale=locale)
+                pg.errors = []
+                pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+                pg.add_init_script("Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2026, 11, 10, 9, 0); } };"
+                                   "window.print = function () { window.__printed = (window.__printed || 0) + 1; };" + init)
+                pg.base = ((proj or self.proj) / "_claude" / "DASHBOARD.html").as_uri()
+                # the view has changed when the address, the view in the document and the focus all say so
+                pg.at = lambda part, vid, head=None: pg.wait_for_function(
+                    "([h, v, f]) => location.hash === h && document.querySelector('.view').id === v && document.activeElement.id === f",
+                    arg=[part, vid, head or vid + "-h"])
+                pg.goto(pg.base + part)
+                try:
+                    yield pg
+                finally:
+                    b.close()
+        return cm()
+
     def test_page_for_100_works_and_500_issues_stays_small(self):
+        # 0.7.0 rewrote this test: the page is four views and a work view now, one of them in the document at a time
         self.big_project()
         r = self.run_ns("dashboard", ok=0)
         self.assertIn("งานที่ติดตาม 100 รหัสงาน", r.stdout)
@@ -1986,66 +2025,71 @@ class TestTracker(Base):
         self.assertTrue(all(len(w["history"]) == 40 for w in d["works"]))
         # generator side: Python writes data only, never a row; every table row is made in the browser
         shell = text.split('id="nsteam-data"')[0]
-        self.assertEqual((shell.count("<tr"), shell.count("<table"), shell.count("<details")), (0, 0, 0))
+        self.assertEqual((shell.count("<tr"), shell.count("<table"), shell.count("<details"), shell.count("<svg")), (0, 0, 0, 0))
         self.assertLess(len(text.encode("utf-8")), 3_000_000)
         js = text.rsplit("<script>", 1)[1]
-        for mark in ("function workBody(w)", 'det.addEventListener("toggle"', "det.appendChild(workBody(w))",   # built when opened
-                     "rows.slice(0, shown)", "setTimeout(function () { S.q = q.value;",                      # batches, debounce
-                     'document.addEventListener("visibilitychange", wake)'):
+        for mark in ("function viewWork(root, p)", "function parseHash(raw)", "rows.slice(0, shown)",    # one view, batches
+                     'timer = setTimeout(function () { setP("q", q.value);',                               # debounce
+                     'document.addEventListener("visibilitychange", wake)', "part(R.view, R.p)"):
             self.assertIn(mark, js)
-        self.assertEqual(js.count("workBody(w)"), 3, "a work item body is built only on open or by a deep link")
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:
-            self.skipTest("page generated and checked; no browser here to count the DOM")
-        page = (self.proj / "_claude" / "DASHBOARD.html").as_uri()
-        with sync_playwright() as p:
-            try:
-                b = p.chromium.launch()
-            except Exception as e:   # noqa: BLE001
-                self.skipTest("browser not available: %s" % e)
-            pg = b.new_page()
-            errors = []
-            pg.on("pageerror", lambda e: errors.append(str(e)))
-            pg.add_init_script("Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2026, 11, 10, 9, 0); } };")
-            pg.goto(page)
+        with self.browser() as pg:
             count = lambda sel: pg.evaluate("s => document.querySelectorAll(s).length", sel)
-            self.assertEqual(errors, [])
-            self.assertEqual(count("details.work"), 100)
-            self.assertEqual(count(".work__body"), 0, "no detail is built before it is opened")
-            self.assertLessEqual(count("table"), 4)
-            self.assertLess(count("tr"), 260, "today list + 100 works + first 100 issues + workload")
+            ev = pg.evaluate
+            # first paint: the document is parsed and the open view is drawn in well under a second
+            self.assertLess(ev("performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd"), 1000)
+            self.assertEqual((count(".view"), ev("document.querySelector('#tabs [aria-current=page]').textContent")), (1, "ภาพรวม"))
+            self.assertEqual(count("figure.chart svg"), 4)
             self.assertLess(count("#app *"), 6000)
-            # a deep link opens, builds and focuses exactly one item
-            pg.goto(page + "#REQ-042")
-            self.assertEqual((count(".work__body"), count("details.work[open]")), (1, 1))
-            self.assertEqual(pg.evaluate("document.activeElement.id"), "wh-REQ-042")
-            self.assertEqual(count("details.hist table"), 0, "history waits for its own click")
-            pg.click("#w-REQ-042 details.hist > summary")
-            pg.wait_for_selector("details.hist table tr", state="attached")     # the toggle event comes a tick after the click
-            self.assertEqual(count("details.hist table tr"), 41)
+            # every view is drawn on its own, quickly, and stays small
+            for part, most in (("#works", 110), ("#issues", 110), ("#team", 5), ("#overview", 10)):
+                ms = ev("""h => new Promise(done => { const t = performance.now();
+                           window.addEventListener('hashchange', () => setTimeout(() => done(performance.now() - t), 0), {once: true});
+                           location.hash = h; })""", part)
+                self.assertLess(ms, 400, "no wait and no jank when the view changes: %s" % part)
+                self.assertEqual((count(".view"), ev("document.querySelector('.view').id")), (1, part[1:]))
+                self.assertLess(count("#app tr"), most)
+                self.assertLess(count("#app *"), 6000)
+                self.assertEqual(ev("document.activeElement.id"), part[1:] + "-h", "the focus moves to the heading of the view")
+            # a deep link opens one work item as a view of its own and puts the focus on its heading
+            for part in ("#REQ-042", "#w-REQ-042"):
+                pg.goto(pg.base + part)
+                self.assertEqual((count(".view"), ev("document.querySelector('.view').id"), ev("document.activeElement.id")), (1, "work", "work-h"))
+                self.assertIn("REQ-042", pg.inner_text("#work-h"))
+            self.assertEqual(ev("document.querySelector('#tabs [aria-current=page]').textContent"), "งาน")
+            self.assertEqual(count("#w-history tbody tr"), 20, "the latest 20, the rest waits for its own click")
+            pg.focus("#w-history .more")
+            pg.keyboard.press("Enter")
+            self.assertEqual((count("#w-history tbody tr"), count("#w-history .more")), (40, 0))
+            self.assertTrue(ev("document.activeElement === document.querySelectorAll('#w-history tbody tr')[20].cells[0]"))
+            self.assertTrue(ev("location.hash").endswith("?hist=all"))
             # due filters: 0 to 7 days ahead, and closed issues stay out even when they are shown
+            pg.goto(pg.base + "#issues")
             pg.check("#f-closed")
-            for value, lo, hi in (("week", 0, 7), ("over", -99, -1)):
+            for value, lo, hi in (("week", 0, 7), ("overdue", -99, -1)):
                 pg.select_option("#f-due", value)
                 want = sum(1 for w in d["works"] for i in w["issues"] if i["status"] != "closed"
                            and lo <= int(i["due"][8:]) - 10 <= hi)
                 line = pg.inner_text("#issues .count")
                 self.assertTrue(line.startswith("พบ %d จาก 500 รายการ | แสดงแล้ว %d | ในผลที่พบ: เปิดอยู่ %d " % (
                     want, min(want, 100), want)), line)
+            self.assertEqual(ev("location.hash"), "#issues?closed=1&due=overdue", "the address follows the filters")
             pg.select_option("#f-due", "")
             pg.select_option("#f-status", "blocked")
             blocked = sum(1 for w in d["works"] for i in w["issues"] if i["status"] == "blocked")
             self.assertIn("| ติดขัด %d |" % blocked, pg.inner_text("#issues .count"))
             # the totals open the filtered list
-            pg.click("#overview .facts .is-over a")
-            self.assertEqual(pg.evaluate("document.getElementById('f-due').value"), "over")
-            self.assertEqual(pg.evaluate("document.activeElement.id"), "issues-h")
+            pg.goto(pg.base)
+            pg.click("#kpi [data-kpi=overdue] .kpi__main")
+            pg.at("#issues?due=overdue", "issues")
+            self.assertEqual((ev("location.hash"), ev("document.getElementById('f-due').value")), ("#issues?due=overdue", "overdue"))
+            self.assertEqual(ev("document.activeElement.id"), "issues-h")
             # every table has a caption, every scroll region its own name
-            names = pg.evaluate("Array.from(document.querySelectorAll('.scroll')).map(e => e.getAttribute('aria-label'))")
-            self.assertEqual(len(names), len(set(names)))
-            self.assertEqual(pg.evaluate("Array.from(document.querySelectorAll('table')).filter(t => !t.caption || !t.caption.textContent.trim()).length"), 0)
-            b.close()
+            for part in ("#overview", "#works", "#issues?group=work", "#team", "#REQ-001"):
+                pg.goto(pg.base + part)
+                names = ev("Array.from(document.querySelectorAll('.scroll')).map(e => e.getAttribute('aria-label'))")
+                self.assertEqual(len(names), len(set(names)), part)
+                self.assertEqual(ev("Array.from(document.querySelectorAll('table')).filter(t => !t.caption || !t.caption.textContent.trim()).length"), 0)
+            self.assertEqual(pg.errors, [])
 
     def test_page_contrast_captions_and_skip_link(self):
         text = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8")
@@ -2125,29 +2169,16 @@ class TestTracker(Base):
             b.close()
 
     def test_paging_print_and_zero_totals_in_the_browser(self):
+        # 0.7.0 rewrote this test: the same behaviour, reached through the views
         self.big_project()
         self.run_ns("dashboard", ok=0)
         js = self.dash().rsplit("<script>", 1)[1]
-        for mark in ('"พบ " + rows.length + " จาก " + issues.length + " รายการ | แสดงแล้ว " + shown', "focusRow(body.rows[from])",
-                     'window.addEventListener("beforeprint", function () {\n    allRows(true);', "KIND_NONE[S.todo]",
-                     'S.todo = "wait"; S.todoAll = false; render(); jump("today");',
+        for mark in ('"พบ " + rows.length + " จาก " + issues.length + " รายการ | แสดงแล้ว " + shown', "focusRow(body.rows[at])",
+                     'window.addEventListener("beforeprint", function () { allRows(true); });', "KIND_NONE[S.todo]",
                      "focusRow(t.tBodies[0].rows[TODAY_ROWS]);\n          moreTodo.parentNode.removeChild(moreTodo);"):
             self.assertIn(mark, js)
         self.assertNotIn('S.todo = waiting.length ? "wait" : ""', js)
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:
-            self.skipTest("page generated and checked; no browser here")
-        with sync_playwright() as p:
-            try:
-                b = p.chromium.launch()
-            except Exception as e:   # noqa: BLE001
-                self.skipTest("browser not available: %s" % e)
-            pg = b.new_page()
-            errors = []
-            pg.on("pageerror", lambda e: errors.append(str(e)))
-            pg.add_init_script("Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2026, 11, 10, 9, 0); } };")
-            pg.goto((self.proj / "_claude" / "DASHBOARD.html").as_uri())
+        with self.browser("#issues") as pg:
             ev = pg.evaluate
             found = 375      # open issues of 500
             line = lambda: pg.inner_text("#issues .count")
@@ -2168,52 +2199,971 @@ class TestTracker(Base):
             self.assertTrue(ev("document.activeElement === document.querySelectorAll('#issues tbody tr')[300].cells[0]"),
                             "the button is gone, the focus is not lost with it")
             self.assertTrue(line().startswith("พบ %d จาก 500 รายการ | แสดงแล้ว %d |" % (found, found)), line())
-            # the list of things to chase: the same table grows, the focus is on its first new row, the button is gone
+            # print: every matching row, not the loaded page; back to the page afterwards
+            pg.goto(pg.base + "#issues")
+            pg.select_option("#f-status", "open")
+            pg.fill("#f-q", "ของงาน")
+            pg.wait_for_function("document.querySelector('#issues .count').innerText.indexOf('แสดงแล้ว 100 ') > 0 && location.hash.indexOf('q=') > 0")
+            n = int(re.match(r"พบ (\d+) ", line()).group(1))
+            self.assertGreater(n, 100)
+            self.assertEqual((rows(), ev("document.querySelectorAll('.more').length")), (100, 1))
+            ev("window.dispatchEvent(new Event('beforeprint'))")
+            self.assertEqual((rows(), ev("document.querySelectorAll('.more').length")), (n, 0))
+            self.assertIn("แสดงแล้ว %d |" % n, line())
+            ev("window.dispatchEvent(new Event('afterprint'))")
+            self.assertEqual(rows(), 100)
+            self.assertEqual((ev("document.getElementById('f-q').value"), ev("document.getElementById('f-status').value")), ("ของงาน", "open"),
+                             "filters survive printing")
+            # an issue filter that matches nothing says so and leads back
+            pg.select_option("#f-severity", "critical")
+            self.assertTrue(line().startswith("พบ 0 จาก 500 รายการ | แสดงแล้ว 0 |"), line())
+            pg.click("#issues .empty button")
+            self.assertEqual((rows(), ev("document.getElementById('f-severity').value"), ev("location.hash")), (100, "", "#issues"))
+            # the list of things to chase: 5 rows, then the same table grows, the focus is on its first new row
+            pg.goto(pg.base)
             trows = lambda: ev("document.querySelectorAll('#today tbody tr').length")
-            self.assertEqual(trows(), 15)
+            self.assertEqual(trows(), 5)
             ev("window.__firstRow = document.querySelector('#today tbody tr')")
+            self.assertTrue(pg.inner_text("#today .more").startswith("ดูทั้งหมด "))
             pg.focus("#today .more")
             pg.keyboard.press("Enter")
-            self.assertGreater(trows(), 15)
-            self.assertTrue(ev("document.activeElement === document.querySelectorAll('#today tbody tr')[15].cells[0]"),
+            self.assertGreater(trows(), 5)
+            self.assertTrue(ev("document.activeElement === document.querySelectorAll('#today tbody tr')[5].cells[0]"),
                             "focus moved to the first new row before the button was removed")
             self.assertTrue(ev("window.__firstRow === document.querySelector('#today tbody tr')"), "the rows that were there stay")
             self.assertEqual(ev("document.querySelectorAll('#today .more').length"), 0)
             pg.click("#today .chip >> nth=0")       # back to the short list
-            self.assertEqual(trows(), 15)
-            # print: every matching row, not the loaded page; back to the page afterwards
-            pg.select_option("#f-status", "open")
-            pg.fill("#f-q", "ของงาน")
-            pg.wait_for_function("document.querySelector('#issues .count').innerText.indexOf('แสดงแล้ว 100 ') > 0")
-            n = int(re.match(r"พบ (\d+) ", line()).group(1))
-            self.assertGreater(n, 100)
-            today_all = ev("document.querySelectorAll('#today .more').length")
-            self.assertEqual((rows(), today_all), (100, 1))
+            self.assertEqual(trows(), 5)
             ev("window.dispatchEvent(new Event('beforeprint'))")
-            self.assertEqual((rows(), ev("document.querySelectorAll('.more').length")), (n, 0))
-            self.assertGreater(trows(), 15)
-            self.assertIn("แสดงแล้ว %d |" % n, line())
+            self.assertGreater(trows(), 5)
             ev("window.dispatchEvent(new Event('afterprint'))")
-            self.assertEqual((rows(), trows()), (100, 15))
-            self.assertEqual(ev("document.getElementById('f-q').value"), "ของงาน", "filters survive printing")
+            self.assertEqual(trows(), 5)
             # a total of zero opens its own empty list, not the whole chase list
-            link = pg.locator("#overview .facts a").last
-            self.assertEqual(link.get_attribute("aria-label"), "Handoff รอรับ (ทุกรหัสงาน) 0 เปิดรายการ")
+            link = pg.locator("#kpi [data-kpi=wait] .kpi__main")
+            self.assertEqual(link.get_attribute("aria-label"), "Handoff รอรับ 0 เปิดรายการ")
             link.click()
+            pg.at("#overview?all=1&todo=wait", "overview")      # revision 2: the focus is on the heading of the view, as everywhere
             self.assertEqual(trows(), 0)
             self.assertIn("ไม่มี Handoff ที่รอรับ", pg.inner_text("#today .empty"))
             self.assertEqual(re.sub(r"\s+", "", pg.inner_text("#today .chip[aria-pressed=true]")), "รอรับHandoff0")
-            self.assertEqual(ev("document.activeElement.id"), "today-h")
+            self.assertEqual(ev("document.activeElement.id"), "overview-h")
             pg.click("#today .empty button")
-            self.assertEqual(trows(), 15)
+            self.assertEqual(trows(), 5)
             self.assertTrue(pg.inner_text("#today .chip[aria-pressed=true]").startswith("ทั้งหมด"))
-            # the same for an issue filter that matches nothing
-            pg.select_option("#f-severity", "critical")
-            self.assertTrue(line().startswith("พบ 0 จาก 500 รายการ | แสดงแล้ว 0 |"), line())
-            pg.click("#issues .empty button")
-            self.assertEqual((rows(), ev("document.getElementById('f-severity').value")), (100, ""))
-            self.assertEqual(errors, [])
-            b.close()
+            self.assertEqual(pg.errors, [])
+
+    # ---- 0.7.0: views, graphics, drill-down
+
+    def test_070_derived_fields_are_fixed_for_a_given_now(self):
+        self.new_work()                                                                   # 2026-12-01
+        self.run_ns("track", "issue", "add", "REQ-012", "--type", "bug", "--title", "หนึ่ง", ok=0)
+        self.run_ns("track", "issue", "add", "REQ-012", "--type", "task", "--title", "สอง", ok=0)
+        self.clock = "2026-12-03T10:00"
+        self.run_ns("track", "issue", "add", "REQ-012", "--type", "risk", "--title", "สาม", ok=0)
+        self.clock = "2026-12-04T10:00"
+        self.new_handoff(FC, "--type", "FC-TC", "--work", "REQ-012", "--topic", "Spec พร้อม")
+        self.clock = "2026-12-05T10:00"
+        self.run_ns("track", "issue", "close", "REQ-012-FON-01", "--resolution", "แก้แล้ว", ok=0)
+        self.run_ns("track", "issue", "close", "REQ-012-FON-02", "--resolution", "แก้แล้ว", ok=0)
+        self.clock = "2026-12-06T10:00"
+        self.run_ns("track", "issue", "reopen", "REQ-012-FON-02", ok=0)
+        self.clock = "2026-12-10T09:00"
+        self.run_ns("dashboard", ok=0)
+        d = self.dash_data()
+        t = d["trend"]
+        self.assertEqual((d["schema"], t["asof"], len(t["weeks"]), t["open_asof"], t["open_7d_ago"]), (3, "2026-12-10", 8, 2, 3))
+        # revision 2: both issues were closed in this week; that one of them was opened again later does not undo it
+        self.assertEqual(t["weeks"][-1], {"from": "2026-12-04", "to": "2026-12-10", "opened": 0, "closed": 2})
+        self.assertEqual(t["weeks"][-2], {"from": "2026-11-27", "to": "2026-12-03", "opened": 3, "closed": 0})
+        self.assertEqual([(k["opened"], k["closed"]) for k in t["weeks"][:-2]], [(0, 0)] * 6)
+        self.assertEqual([k["from"] for k in t["weeks"]][0], "2026-10-16")
+        self.assertEqual(d["works"][0]["stage_log"], [
+            {"stage": "FC_SPEC", "pos": 1, "from": "2026-12-01", "to": "2026-12-04", "days": 3},
+            {"stage": "TC_DESIGN", "pos": 2, "from": "2026-12-04", "to": "", "days": None}])
+        with self.inproc():
+            ns = self.ns()
+            # the same now gives the same data; another day moves only the weekly figures; asof pins them
+            self.assertEqual(ns.build_dashboard_data(self.proj), d)
+            ns.forget(self.proj)
+            old = ns.build_dashboard_data(self.proj, asof="2026-12-03")
+            self.assertEqual((old["trend"]["asof"], old["trend"]["open_asof"], old["trend"]["open_7d_ago"], old["trend"]["weeks"][-1]["opened"]),
+                             ("2026-12-03", 3, 0, 3))
+            self.assertEqual({k: v for k, v in old.items() if k != "trend"}, {k: v for k, v in d.items() if k != "trend"})
+            # the two functions on their own
+            self.assertEqual(ns.stage_log([("FC_SPEC", "2026-11-01"), ("TC_DESIGN", "2026-11-04"), ("TC_DESIGN", "2026-11-06"),
+                                           ("DEV_BUILD", "2026-11-03"), ("HOLD", "")]),
+                             [{"stage": "FC_SPEC", "pos": 1, "from": "2026-11-01", "to": "2026-11-04", "days": 3},
+                              {"stage": "TC_DESIGN", "pos": 2, "from": "2026-11-04", "to": "2026-11-03", "days": 0},
+                              {"stage": "DEV_BUILD", "pos": 3, "from": "2026-11-03", "to": "", "days": 0},
+                              {"stage": "HOLD", "pos": 0, "from": "", "to": "", "days": None}])
+            import datetime
+            self.assertEqual(ns.issue_trend([], datetime.date(2026, 12, 10), 2),
+                             {"asof": "2026-12-10", "weeks": [{"from": "2026-11-27", "to": "2026-12-03", "opened": 0, "closed": 0},
+                                                              {"from": "2026-12-04", "to": "2026-12-10", "opened": 0, "closed": 0}],
+                              "open_asof": 0, "open_7d_ago": 0})
+        # the PM puts the work on hold: the stay that was open is closed, the hold is the last entry
+        self.clock = "2026-12-11T09:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "HOLD", email=PM, ok=0)
+        log = self.work()["stage_log"]
+        self.assertEqual([(e["stage"], e["from"], e["days"]) for e in log],
+                         [("FC_SPEC", "2026-12-01", 3), ("TC_DESIGN", "2026-12-04", 7), ("HOLD", "2026-12-11", None)])
+        # tools/pilot.py check reads the page again with the day the page was built on
+        pilot = (SKILL / "tools" / "pilot.py").read_text(encoding="utf-8")
+        self.assertIn('n.build_dashboard_data(project, asof=(data.get("trend") or {}).get("asof"))', pilot)
+
+    def test_070_hash_routes_and_history(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        with self.browser() as pg:
+            ev = pg.evaluate
+            view = lambda: ev("[document.querySelectorAll('.view').length, document.querySelector('.view').id, "
+                              "(document.querySelector('#tabs [aria-current=page]') || {}).textContent, document.activeElement.id]")
+            self.assertEqual(view()[:3], [1, "overview", "ภาพรวม"])
+            self.assertEqual(ev("document.querySelectorAll('#tabs a[aria-current]').length"), 1)
+            for part, vid, tab in (("#works", "works", "งาน"), ("#issues", "issues", "Issue"), ("#team", "team", "ทีม"),
+                                   ("#overview", "overview", "ภาพรวม"), ("#REQ-007", "work", "งาน")):
+                pg.goto(pg.base + part)
+                self.assertEqual(view(), [1, vid, tab, vid + "-h"])
+            self.assertIn("REQ-007 |", pg.title())
+            # a link with a filter opens that view with that filter
+            pg.goto(pg.base + "#issues?type=bug&due=overdue")
+            want = sum(1 for w in self.dash_data()["works"] for i in w["issues"]
+                       if i["status"] != "closed" and i["type"] == "bug" and int(i["due"][8:]) < 10)
+            self.assertEqual((ev("document.getElementById('f-type').value"), ev("document.getElementById('f-due').value")), ("bug", "overdue"))
+            self.assertTrue(pg.inner_text("#issues .count").startswith("พบ %d จาก 500 รายการ" % want))
+            self.assertGreater(want, 0)
+            # the tabs are links: the keyboard alone moves between the views, back and forward follow
+            pg.goto(pg.base)
+            pg.focus("#tabs a[data-view=works]")
+            pg.keyboard.press("Enter")
+            pg.at("#works", "works")
+            self.assertEqual(view(), [1, "works", "งาน", "works-h"])
+            pg.click("#works tbody tr >> nth=2 >> a.id")
+            pg.at("#REQ-003", "work")
+            self.assertEqual(view(), [1, "work", "งาน", "work-h"])
+            pg.click("#work .back")                # the back control is the browser's back when the reader came from inside
+            pg.at("#works", "works")
+            self.assertEqual(view()[1], "works")
+            pg.go_back()
+            pg.at("", "overview")
+            self.assertEqual(view()[1], "overview")
+            pg.go_forward()
+            pg.at("#works", "works")
+            self.assertEqual(view()[1], "works")
+            # a filter that is changed inside a view writes the address without adding a step to the history
+            n = ev("history.length")
+            ev("window.__head = document.getElementById('works-h')")
+            pg.select_option("#w-f", "over")
+            self.assertEqual((ev("location.hash"), ev("history.length"), ev("window.__head === document.getElementById('works-h')")),
+                             ("#works?f=over", n, True), "the view is not drawn again: the control that was used stays where it is")
+            # an address that names nothing opens the overview and says so
+            pg.goto(pg.base + "#REQ-999")
+            self.assertEqual(view()[1], "overview")
+            self.assertIn('ไม่พบส่วนหรือรหัสงาน "REQ-999"', pg.inner_text("#overview"))
+            # the skip link moves the focus and leaves the view alone
+            pg.goto(pg.base + "#team")
+            pg.focus(".skip")
+            pg.keyboard.press("Enter")
+            self.assertEqual((view()[1], ev("document.activeElement.id"), ev("location.hash")), ("team", "app", "#team"))
+            self.assertEqual(pg.errors, [])
+
+    def test_070_every_mark_drills_down(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        d = self.dash_data()
+        opened = [i for w in d["works"] for i in w["issues"] if i["status"] != "closed"]
+        with self.browser() as pg:
+            ev = pg.evaluate
+            line = lambda: pg.inner_text("#issues .count")
+            # the five figures: each is a link, each says what it opens
+            got = ev("Array.from(document.querySelectorAll('#kpi li')).map(li => [li.dataset.kpi, li.querySelector('.kpi__value').textContent, li.querySelector('.kpi__main').getAttribute('href')])")
+            over = sum(1 for i in opened if int(i["due"][8:]) < 10)
+            self.assertEqual(got, [["works", "100", "#works"], ["open", "375", "#issues"], ["overdue", str(over), "#issues?due=overdue"],
+                                   ["wait", "0", "#overview?all=1&todo=wait"], ["done", "0", "#works?stage=8"]])
+            # the page was built on 2026-12-01; at the end of 2026-11-24 the same 375 were open, and the page names that day
+            self.assertEqual((d["trend"]["asof"], d["trend"]["open_7d_ago"], pg.inner_text("#kpi-delta").strip()), ("2026-12-01", 375, "0"))
+            self.assertIn("เท่ากับสิ้นวันที่ 24 พ.ย. 69", pg.inner_text("#kpi [data-kpi=open]"))
+            self.assertEqual(pg.get_attribute("#kpi [data-kpi=open] .kpi__sub time", "datetime"), "2026-11-24")
+            # every chart: a title, a sentence, numbers, a table on request, and marks that are links
+            figs = ev("""Array.from(document.querySelectorAll('figure.chart')).map(f => [f.id, f.querySelector('h3').textContent.length > 0,
+                         f.querySelector('.chart__sum').textContent.length > 20, f.querySelector('svg').getAttribute('aria-label').length > 0,
+                         f.querySelectorAll('svg a[href]').length, f.querySelectorAll('svg text').length, f.querySelectorAll('table').length])""")
+            self.assertEqual([f[0] for f in figs], ["c-stage", "c-week", "c-due", "c-load"])
+            for f in figs:
+                self.assertEqual(f[1:4], [True, True, True], f)
+                self.assertGreater(f[4], 1, f)
+                self.assertGreater(f[5], 4, f)
+                self.assertEqual(f[6], 0, "the table is built when it is asked for")
+            self.assertEqual(ev("document.querySelectorAll('#app svg circle, #app svg [d*=\" A\"]').length"), 0, "no pie, no donut")
+            pg.click("#c-due .linkbtn")
+            cells = ev("Array.from(document.querySelectorAll('#c-due table tbody tr')).map(r => Array.from(r.cells).map(c => c.textContent))")
+            self.assertEqual([c[0] for c in cells], ["Bug", "คำถาม", "งาน", "ความเสี่ยง"])
+            self.assertEqual(sum(int(c[-1]) for c in cells), 375)
+            self.assertEqual((ev("document.querySelector('#c-due .linkbtn').getAttribute('aria-expanded')"), pg.inner_text("#c-due .linkbtn")), ("true", "ซ่อนตาราง"))
+            # type x due: the segment opens exactly the issues it counts
+            seg = pg.locator("#c-due svg a[href='#issues?due=overdue&type=bug']")
+            want = sum(1 for i in opened if i["type"] == "bug" and int(i["due"][8:]) < 10)
+            self.assertEqual(seg.get_attribute("data-tip"), str(want))
+            seg.focus()
+            self.assertEqual(ev("document.getElementById('tip').hidden"), False, "the focus shows what the pointer shows")
+            pg.keyboard.press("Enter")
+            pg.at("#issues?due=overdue&type=bug", "issues")
+            self.assertTrue(line().startswith("พบ %d จาก 500 รายการ" % want), line())
+            # the bar under the filters: the filtered set by due date, each part filters
+            pg.goto(pg.base + "#issues?type=task")
+            tasks = [i for i in opened if i["type"] == "task"]
+            late = sum(1 for i in tasks if int(i["due"][8:]) > 17)
+            self.assertIn("ครบกำหนดหลัง 7 วัน %d" % late, pg.inner_text("#issues .duebar__cap"))
+            pg.click("#issues .duebar a[data-due=later]")
+            self.assertEqual((ev("location.hash"), ev("document.getElementById('f-due').value")), ("#issues?due=later&type=task", "later"))
+            self.assertTrue(line().startswith("พบ %d จาก 500 รายการ" % late), line())
+            self.assertEqual(ev("document.querySelector('#issues .duebar a[data-due=later]').getAttribute('aria-pressed')"), "true")
+            pg.click("#issues .duebar a[data-due=later]")
+            self.assertEqual(ev("location.hash"), "#issues?type=task")
+            # works per stage, and the weekly columns with their date window
+            pg.goto(pg.base)
+            pg.click("#c-stage svg a[href='#works?stage=1'] >> nth=0")
+            pg.at("#works?stage=1", "works")
+            self.assertTrue(pg.inner_text("#works .count").startswith("แสดง 100 จาก 100 งานที่ตรงตัวกรอง"))
+            self.assertEqual(ev("document.getElementById('w-stage').value"), "1")
+            pg.goto(pg.base)
+            hrefs = ev("Array.from(document.querySelectorAll('#c-week svg a')).map(a => a.getAttribute('href'))")
+            self.assertEqual(sorted(hrefs), ["#issues?cfrom=2026-11-18&closed=1&cto=2026-11-24", "#issues?closed=1&from=2026-11-18&to=2026-11-24"])
+            pg.click("#c-week svg a[href^='#issues?cfrom']")
+            pg.at("#issues?cfrom=2026-11-18&closed=1&cto=2026-11-24", "issues")
+            self.assertTrue(line().startswith("พบ 125 จาก 500 รายการ"), line())
+            self.assertIn("ปิดระหว่าง 18 พ.ย. 69 ถึง 24 พ.ย. 69", pg.inner_text("#f-window"))
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#f-window time')).map(t => t.title)"), ["2026-11-18", "2026-11-24"])
+            pg.click("#f-window button")
+            self.assertEqual((ev("location.hash"), ev("document.querySelectorAll('#f-window').length")), ("#issues?closed=1", 0))
+            # workload: the name opens the person, the segment opens the person and the type
+            pg.goto(pg.base)
+            self.assertEqual(ev("document.querySelectorAll('#c-load svg a[href=\"#issues?assignee=DAN&type=task\"]').length"), 1)
+            # grouping: a header per group with its count and its split by type
+            pg.goto(pg.base + "#issues?group=assignee")
+            heads = ev("Array.from(document.querySelectorAll('#issues tr.grp')).map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
+            self.assertGreaterEqual(len(heads), 1)
+            self.assertRegex(heads[0], r"\d+ รายการ .*(Bug|คำถาม|งาน|ความเสี่ยง) \d+")
+            self.assertEqual(ev("document.querySelectorAll('#issues tr.grp svg').length"), len(heads))
+            pg.select_option("#f-group", "work")
+            self.assertEqual(ev("location.hash"), "#issues?group=work")
+            self.assertEqual(ev("document.querySelector('#issues tr.grp a').getAttribute('href').slice(0, 5)"), "#REQ-")
+            self.assertEqual(ev("document.querySelectorAll('#issues thead th').length"), 8, "the work column is the group header now")
+            # team: one card per person and per role, most overdue first, the card opens the person's issues
+            pg.goto(pg.base + "#team")
+            cards = ev("Array.from(document.querySelectorAll('.person')).map(c => [c.dataset.code, +c.querySelectorAll('dd')[2].textContent, c.classList.contains('is-role')])")
+            self.assertEqual(sorted(c[0] for c in cards if not c[2]), ["-", "DAN", "FON", "PIM", "TEE"])
+            self.assertEqual([c[0] for c in cards if c[2]], ["DEV", "FC"])
+            people = [c[1] for c in cards if not c[2]]
+            self.assertEqual(people, sorted(people, reverse=True))
+            pg.click(".person[data-code=TEE] h3 a")
+            pg.at("#issues?assignee=TEE", "issues")
+            self.assertEqual(ev("document.getElementById('f-assignee').value"), "TEE")
+            self.assertEqual(pg.errors, [])
+
+    def test_070_board_overflow_and_narrow_screen(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        with self.browser("#works") as pg:
+            ev = pg.evaluate
+            self.assertEqual((ev("document.querySelectorAll('#works table').length"), ev("document.querySelectorAll('#board').length")), (1, 0), "the table is the default")
+            self.assertEqual(ev("document.querySelectorAll('#works tbody tr .pipe').length"), 100)
+            # sort by a column: the header says so, the address keeps it
+            pg.click("#works .sort[data-sort=due]")
+            self.assertEqual((ev("location.hash"), ev("document.querySelector('#works th[aria-sort]').getAttribute('aria-sort')"),
+                              ev("document.activeElement.dataset.sort")), ("#works?sort=due", "ascending", "due"))
+            # the eye reads the Thai short date, the order is the order of the ISO dates behind it
+            dues = ev("Array.from(document.querySelectorAll('#works tbody tr')).map(r => r.cells[4].querySelector('time').getAttribute('datetime'))")
+            self.assertEqual(dues, sorted(dues))
+            self.assertRegex(dues[0], r"^2026-12-\d\d$")
+            self.assertEqual(ev("(() => { const t = document.querySelector('#works tbody tr').cells[4].querySelector('time'); return [t.textContent, t.title]; })()"),
+                             ["1 ธ.ค. 69", "2026-12-01"])
+            pg.click("#v-board")
+            self.assertEqual((ev("location.hash"), ev("document.activeElement.id"), ev("document.querySelectorAll('#works table').length")),
+                             ("#works?sort=due&view=board", "v-board", 0))
+            cols = ev("Array.from(document.querySelectorAll('#board .col')).map(c => [c.querySelectorAll('.card').length, c.querySelector('.col__n').textContent, (c.querySelector('.col__more') || {}).textContent || ''])")
+            self.assertEqual(len(cols), 8)
+            self.assertEqual(cols[0], [8, "100 งาน", "อีก 92 งาน"])
+            self.assertEqual([c[0] for c in cols[1:]], [0] * 7)
+            card = pg.inner_text("#board .card >> nth=0")
+            for word in ("REQ-", "ผู้ถือ", "ส่ง 1 ธ.ค. 69", "Issue เปิด", "เกิน 9 วัน"):
+                self.assertIn(word, card)
+            # the choice is remembered where the browser allows it, and the address carries it everywhere
+            pg.goto(pg.base + "#works")
+            if ev("(() => { try { return localStorage.getItem('nsteam-dash-works-view'); } catch (e) { return null; } })()") == "board":
+                self.assertEqual(ev("document.querySelectorAll('#board').length"), 1)
+            pg.goto(pg.base + "#works?view=board")
+            pg.click("#board .col__more")
+            pg.at("#works?stage=1&view=table", "works")
+            self.assertEqual((ev("document.querySelectorAll('#board').length"), ev("document.getElementById('w-stage').value")), (0, "1"))
+            self.assertTrue(pg.inner_text("#works .count").startswith("แสดง 100 จาก 100 งานที่ตรงตัวกรอง"))
+            self.assertEqual(pg.errors, [])
+        with self.browser("#works?view=board", width=800) as pg:
+            ev = pg.evaluate
+            self.assertEqual((ev("document.querySelectorAll('#board').length"), ev("document.querySelectorAll('#v-board').length"),
+                              ev("document.querySelectorAll('#works table').length")), (0, 0, 1), "below 900px only the table is offered")
+            self.assertEqual(pg.errors, [])
+        with self.browser(width=390) as pg:
+            self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390, "nothing is wider than a phone screen")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('figure.chart svg').length"), 4)
+
+    def test_070_print_of_one_work_and_of_every_part(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        with self.browser("#REQ-042") as pg:
+            ev = pg.evaluate
+            rows = lambda: ev("document.querySelectorAll('#w-history tbody tr').length")
+            self.assertEqual((rows(), ev("document.querySelectorAll('#w-issues tbody tr').length")), (20, 5))
+            pg.click("#btn-print-work")
+            self.assertEqual(ev("window.__printed"), 1)
+            # paper gets the whole of this one work item and nothing else
+            ev("window.dispatchEvent(new Event('beforeprint'))")
+            self.assertEqual((rows(), ev("document.querySelectorAll('.view').length"), ev("document.querySelectorAll('#w-history .more').length")), (40, 1, 0))
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#work .block > h3')).map(h => h.textContent)"),
+                             ["ลำดับขั้นของงาน", "Issue ของงานนี้", "Handoff", "เอกสาร และ Script หรือ Object", "ประวัติการเปลี่ยนแปลง"])
+            pg.emulate_media(media="print")
+            hidden = ev("['.tabs', '.back', '#btn-print', '#work .view__tools'].map(s => getComputedStyle(document.querySelector(s)).display)")
+            self.assertEqual(hidden, ["none"] * 4)
+            pdf = pg.pdf(format="A4", landscape=True)
+            self.assertEqual(pdf[:5], b"%PDF-")
+            self.assertGreater(len(pdf), 20000)
+            pg.emulate_media(media="screen")
+            ev("window.dispatchEvent(new Event('afterprint'))")
+            self.assertEqual(rows(), 20)
+            # the eight steps: the date each was entered and the days in it; the note says where the dates come from
+            rail = ev("Array.from(document.querySelectorAll('#work-rail > li')).map(li => li.innerText.replace(/\\s+/g, ' '))")
+            self.assertEqual(len(rail), 8)
+            self.assertIn("เข้า 20 พ.ย. 69", rail[0])
+            self.assertIn("20 วัน ถึงวันนี้", rail[0])        # 2026-11-20 to the browser's 2026-12-10
+            self.assertIn("ขั้นปัจจุบัน", rail[0])
+            self.assertEqual([("ยังไม่ถึง" in r, "วัน" in r) for r in rail[1:]], [(True, False)] * 7)
+            self.assertEqual(ev("document.querySelectorAll('#work-rail .gantt__track').length"), 1, "a step that was not reached has no bar")
+            self.assertEqual(ev("document.querySelector('#work-rail [aria-current=step]').dataset.pos"), "1")
+            self.assertIn("วันที่เข้าแต่ละขั้นมาจากวันที่ส่ง Handoff", pg.inner_text("#w-steps"))
+            self.assertIn("15 ธ.ค. 69 (อีก 5 วัน)", pg.inner_text("#work-meta"))       # due, with the days left
+            self.assertEqual(ev("document.querySelector('#work-meta time').title"), "2026-12-15")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#work-strip dt')).map(e => e.textContent)"), ["เปิดอยู่", "เกินกำหนด", "ปิดแล้ว"])
+            # print every part: the four views, one after the other, each with all its rows
+            pg.goto(pg.base)
+            pg.click("#btn-print-all")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('.view')).map(v => v.id)"), ["overview", "works", "issues", "team"])
+            self.assertEqual((ev("document.querySelectorAll('#issues tbody tr').length"), ev("document.querySelectorAll('#works tbody tr').length")), (375, 100))
+            self.assertEqual(ev("window.__printed"), 1)
+            ev("window.dispatchEvent(new Event('afterprint'))")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('.view')).map(v => v.id)"), ["overview"])
+            self.assertEqual(pg.errors, [])
+
+    # ---- 0.7.0 revision 1: Thai short dates, quieter overdue marks, the proportional stage timeline
+
+    def synth_project(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("nsteam_synth_tool", SKILL / "tools" / "synth.py")
+        synth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(synth)
+        return synth.build(self.tmp / "synth", works=12, issues=40, end="2026-12-07", seed=7)
+
+    def test_070_dates_are_thai_short_and_the_same_in_every_locale(self):
+        self.new_work()
+        self.run_ns("track", "set", "REQ-012", "--due", "2027-01-02", email=PM, ok=0)
+        self.run_ns("dashboard", ok=0)
+        want = [["2026-11-10", False, "10 พ.ย. 69"], ["2026-12-31", False, "31 ธ.ค. 69"], ["2027-01-01", False, "1 ม.ค. 70"],
+                ["2026-01-05", False, "5 ม.ค. 69"], ["2026-12-07 18:00", False, "7 ธ.ค. 69 18:00"], ["2026-12-07T09:05", False, "7 ธ.ค. 69 09:05"],
+                ["2026-11-02", True, "2 พ.ย."], ["2026-12-07 18:00", True, "7 ธ.ค."], ["2056-12-31", False, "31 ธ.ค. 99"],
+                ["2057-01-01", False, "1 ม.ค. 00"], ["", False, ""], ["ไม่ทราบ", False, "ไม่ทราบ"], ["2026-13-01", False, "2026-13-01"]]
+        months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+        want += [["2026-%02d-09" % (n + 1), False, "9 %s 69" % m] for n, m in enumerate(months)]
+        seen = []
+        # an English browser, a Thai browser (whose own calendar is Buddhist), and a browser with no Intl at all
+        for locale, init in (("en-US", ""), ("th-TH", ""), ("de-DE", "delete window.Intl; Date.prototype.toLocaleDateString = function () { throw new Error('locale'); };")):
+            with self.browser("#works", locale=locale, init=init) as pg:
+                got = pg.evaluate("rows => rows.map(r => window.nsteamDash.thDate(r[0], r[1]))", want)
+                self.assertEqual(got, [w[2] for w in want], locale)
+                # on the page: the words for the eye, the ISO date in title and in datetime; the data stays ISO
+                cell = pg.evaluate("(() => { const t = document.querySelector('#works tbody tr').cells[4].querySelector('time'); return [t.textContent, t.title, t.getAttribute('datetime')]; })()")
+                self.assertEqual(cell, ["2 ม.ค. 70", "2027-01-02", "2027-01-02"])
+                seen.append(pg.evaluate("Array.from(document.querySelectorAll('time')).map(t => t.textContent + '=' + t.title)"))
+                self.assertEqual(pg.evaluate("document.getElementById('gen').textContent + '|' + document.getElementById('gen').title"), "1 ธ.ค. 69 09:00|2026-12-01 09:00")
+                self.assertEqual(pg.inner_text("#mrest time"), "10 ธ.ค. 69")
+                # the weekly chart names a week by its first day, in the same short form
+                pg.goto(pg.base + "#overview")
+                pg.wait_for_selector("#c-week svg")
+                weeks = pg.evaluate("Array.from(document.querySelectorAll('#c-week svg text > title')).map(t => [t.parentNode.firstChild.textContent, t.textContent])")
+                self.assertEqual(len(weeks), 9)
+                self.assertEqual(weeks[0], ["7 ต.ค.", "2026-10-07"])
+                self.assertEqual(weeks[-2:], [["25 พ.ย.", "2026-11-25"], ["ถึง 1 ธ.ค.", "2026-12-01"]])
+                self.assertEqual(pg.errors, [])
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(seen[0], seen[2])
+        self.assertEqual(self.dash_data()["works"][0]["due"], "2027-01-02")
+        js = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8").rsplit("<script>", 1)[1]
+        self.assertEqual(len(re.findall(r"function thDate\(", js)), 1, "one formatter")
+        for banned in ("Intl.", "toLocaleDateString", "toLocaleString", "toLocaleTimeString"):
+            self.assertNotIn(banned, js)
+
+    def test_070_board_cards_mark_overdue_with_an_edge_and_words_not_a_block(self):
+        proj = self.synth_project()
+        d = self.dash_data(proj)
+        on_board = [w for w in d["works"] if w["stage"] not in ("HOLD", "CANCELLED")]
+        late = sorted(w["id"] for w in on_board if w["stage"] != "DONE" and w["due"] and w["due"] < "2026-12-10")
+        self.assertTrue(late and len(late) < len(on_board), "the sample has overdue cards and cards that are not")
+        with self.browser("#works?view=board", proj=proj) as pg:
+            ev = pg.evaluate
+            cards = ev("""Array.from(document.querySelectorAll('#board .card')).map(c => { const cs = getComputedStyle(c), due = c.querySelector('.card__due'), l = c.querySelector('.card__late');
+                return {id: c.querySelector('.card__id').textContent, over: c.classList.contains('is-over'), edge: cs.borderLeftWidth, edgeColor: cs.borderLeftColor, top: cs.borderTopColor,
+                        late: l ? l.textContent : '', dueColor: getComputedStyle(due).color, dueBg: getComputedStyle(due).backgroundColor, text: c.innerText,
+                        blocks: c.querySelectorAll('.tag--over').length, time: due.querySelector('time') ? due.querySelector('time').title : ''}; })""")
+            self.assertEqual(len(cards), len(on_board))
+            self.assertEqual(sorted(c["id"] for c in cards if c["over"]), late)
+            amber, rule, clear = "rgb(138, 90, 0)", "rgb(209, 214, 220)", "rgba(0, 0, 0, 0)"
+            by = {w["id"]: w for w in d["works"]}
+            for c in cards:
+                self.assertEqual((c["blocks"], c["dueBg"], c["top"]), (0, clear, rule), c["id"])
+                self.assertNotIn("เกินกำหนดส่ง", c["text"])
+                if c["over"]:
+                    n = (dt.date(2026, 12, 10) - dt.date.fromisoformat(by[c["id"]]["due"])).days
+                    self.assertEqual((c["edge"], c["edgeColor"], c["dueColor"], c["late"], c["time"]), ("4px", amber, amber, "เกิน %d วัน" % n, by[c["id"]]["due"]), c["id"])
+                else:
+                    self.assertEqual((c["edge"], c["edgeColor"], c["late"]), ("1px", rule, ""), c["id"])
+                    self.assertNotEqual(c["dueColor"], amber)
+            # at 1440 px neither the date nor the words "เกิน N วัน" break in the middle, and the cards line up
+            self.assertTrue(ev("Array.from(document.querySelectorAll('#board .card__due > span')).every(e => e.getBoundingClientRect().height < 26 && e.getBoundingClientRect().right <= e.parentNode.getBoundingClientRect().right + 0.5)"))
+            self.assertEqual(ev("getComputedStyle(document.querySelector('#board .card__due')).display"), "flex")
+            self.assertEqual(ev("new Set(Array.from(document.querySelectorAll('#board .card__id')).map(a => Math.round(a.getBoundingClientRect().left - a.closest('.col').getBoundingClientRect().left))).size"), 1)
+            self.assertEqual(pg.errors, [])
+        css = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8").split("<style>")[1].split("</style>")[0]
+        self.assertIn(".card.is-over{border-left:4px solid var(--hold)", css)
+
+    def test_070_team_cards_have_neutral_borders_and_amber_only_on_the_overdue_number(self):
+        proj = self.synth_project()
+        with self.browser("#team", proj=proj) as pg:
+            cards = pg.evaluate("""Array.from(document.querySelectorAll('#people .person')).map(c => { const cs = getComputedStyle(c), w = c.querySelectorAll('.person__nums > div')[2];
+                return {cls: c.className, border: [cs.borderTopColor, cs.borderRightColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderTopWidth].join('|'),
+                        label: w.querySelector('dt').textContent, n: +w.querySelector('dd').textContent, dt: getComputedStyle(w.querySelector('dt')).color, dd: getComputedStyle(w.querySelector('dd')).color,
+                        other: getComputedStyle(c.querySelector('.person__nums dd')).color}; })""")
+            self.assertGreater(len(cards), 3)
+            self.assertTrue(any(c["n"] for c in cards) and any(not c["n"] for c in cards), "people with and without overdue issues")
+            rule, amber, ink = "rgb(209, 214, 220)", "rgb(138, 90, 0)", "rgb(24, 31, 38)"
+            for c in cards:
+                self.assertEqual((c["cls"], c["border"], c["label"], c["other"]), ("person", "|".join([rule] * 4 + ["1px"]), "เกินกำหนด", ink))
+                self.assertEqual((c["dt"] == amber, c["dd"] == amber), (c["n"] > 0, c["n"] > 0))
+            self.assertEqual([c["n"] for c in cards], sorted((c["n"] for c in cards), reverse=True), "overdue first")
+            self.assertEqual(pg.evaluate("document.querySelectorAll('.person.is-over').length"), 0)
+            self.assertEqual(pg.errors, [])
+        text = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        self.assertNotRegex(text.split("<style>")[1].split("</style>")[0], r"\.person[^{,]*\.is-over")
+        self.assertNotIn('"person" + (r.over', text)
+
+    def test_070_stage_timeline_bars_are_as_long_as_the_days(self):
+        self.new_work()                                                                   # 2026-12-01
+        self.clock = "2026-12-04T10:00"
+        self.new_handoff(FC, "--type", "FC-TC", "--work", "REQ-012", "--topic", "Spec พร้อม")
+        self.clock = "2026-12-04T15:00"
+        self.new_handoff(TC, "--type", "TC-DEV", "--to", "DAN", "--work", "REQ-012", "--topic", "TD พร้อม")
+        self.clock = "2026-12-10T09:00"
+        self.run_ns("dashboard", ok=0)
+        self.assertEqual([(e["stage"], e["from"], e["days"]) for e in self.dash_data()["works"][0]["stage_log"]],
+                         [("FC_SPEC", "2026-12-01", 3), ("TC_DESIGN", "2026-12-04", 0), ("DEV_BUILD", "2026-12-04", None)])
+        with self.browser("#REQ-012") as pg:                                             # the browser's day is 2026-12-10
+            ev = pg.evaluate
+            rows = ev("""Array.from(document.querySelectorAll('#work-rail > li')).map(li => { const b = li.querySelector('.gantt__track i'), t = li.querySelector('.gantt__track');
+                return {pos: li.dataset.pos, cls: li.className, days: li.dataset.days || '', text: li.innerText.replace(/\\s+/g, ' '),
+                        left: b ? b.style.left : '', width: b ? b.style.width : '', px: b ? b.getBoundingClientRect().width : 0, track: t ? t.getBoundingClientRect().width : 0,
+                        open: b ? b.classList.contains('is-open') : false, tip: b ? b.title : ''}; })""")
+            self.assertEqual([r["pos"] for r in rows], [str(n) for n in range(1, 9)], "one row per step, in step order")
+            self.assertEqual([(r["days"], r["left"], r["width"]) for r in rows[:3]],
+                             [("3", "0%", "33.333%"), ("0", "33.333%", "0%"), ("6", "33.333%", "66.667%")], "3, 0 and 6 days of 9")
+            # on the screen: 6 days are twice as long as 3 days, and a stay of 0 days can still be seen
+            self.assertAlmostEqual(rows[2]["px"] / rows[0]["px"], 2.0, delta=0.02)
+            self.assertAlmostEqual(rows[0]["px"] / rows[0]["track"], 3 / 9, delta=0.005)
+            self.assertEqual(rows[1]["px"], 6)
+            self.assertEqual(([r["open"] for r in rows[:3]], rows[2]["cls"], rows[0]["cls"]), ([False, False, True], "is-current", "is-past"))
+            for r, words in zip(rows, (("1. Functional Spec", "เข้า 1 ธ.ค. 69", "3 วัน"), ("2. Technical Design", "เข้า 4 ธ.ค. 69", "0 วัน"),
+                                       ("3. พัฒนา", "เข้า 4 ธ.ค. 69", "6 วัน ถึงวันนี้", "ขั้นปัจจุบัน"))):
+                for word in words:
+                    self.assertIn(word, r["text"])
+            self.assertEqual(rows[2]["tip"], "4 ธ.ค. 69 ถึง 10 ธ.ค. 69 | 6 วัน")
+            for r in rows[3:]:
+                self.assertEqual((r["cls"], r["width"], "ยังไม่ถึง" in r["text"], "วัน" in r["text"]), ("is-zero", "", True, False))
+            self.assertEqual(pg.inner_text("#work-scale").replace("\n", " "), "เริ่ม 1 ธ.ค. 69 รวม 9 วัน | เส้นแบ่งทุก 1 วัน วันนี้ 10 ธ.ค. 69")
+            self.assertIn("วันที่เข้าแต่ละขั้นมาจากวันที่ส่ง Handoff", pg.inner_text("#w-steps"))
+            # the same as a table, on request
+            self.assertEqual(ev("document.getElementById('work-rail-table').hidden"), True)
+            pg.click("#btn-rail-table")
+            self.assertEqual((ev("document.getElementById('btn-rail-table').getAttribute('aria-expanded')"), ev("document.activeElement.id")), ("true", "btn-rail-table"))
+            tab = ev("Array.from(document.querySelectorAll('#work-rail-table tbody tr')).map(r => Array.from(r.cells).map(c => c.textContent))")
+            self.assertEqual(tab[:4], [["1. Functional Spec", "ขั้นก่อนหน้า | มี Handoff", "1 ธ.ค. 69", "3", "1"], ["2. Technical Design", "ขั้นก่อนหน้า | มี Handoff", "4 ธ.ค. 69", "0", "1"],
+                                       ["3. พัฒนา", "ขั้นปัจจุบัน", "4 ธ.ค. 69", "6", "1"], ["4. Review", "ยังไม่ถึง", "-", "-", "-"]])
+            # paper: the bars keep their fill, the button of the table is not printed
+            pg.emulate_media(media="print")
+            self.assertEqual(ev("getComputedStyle(document.getElementById('btn-rail-table')).display"), "none")
+            self.assertEqual(ev("getComputedStyle(document.querySelector('#work-rail .is-current .gantt__track i')).backgroundColor"), "rgb(30, 102, 164)")
+            self.assertEqual(ev("getComputedStyle(document.body).printColorAdjust || getComputedStyle(document.body).webkitPrintColorAdjust"), "exact")
+            self.assertEqual(pg.errors, [])
+
+    def test_070_chart_colours_and_page_rules(self):
+        text = (SKILL / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        css = text.split("<style>")[1].split("</style>")[0]
+        js = text.rsplit("<script>", 1)[1]
+        var = dict(re.findall(r"--([a-z0-9-]+):(#[0-9a-f]{6})", css))
+
+        def lum(hexa):
+            ch = [int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            ch = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+        def ratio(a, b):
+            hi, lo = sorted((lum(a), lum(b)), reverse=True)
+            return (hi + 0.05) / (lo + 0.05)
+        marks = {k: v for k, v in var.items() if k.startswith("c-") and k != "c-track"}
+        self.assertEqual(sorted(marks), ["c-amber", "c-blue", "c-bug", "c-grey", "c-question", "c-risk", "c-task", "c-teal"])
+        for k, v in marks.items():
+            self.assertGreaterEqual(ratio(v, var["paper"]), 3, "chart mark %s against the page" % k)
+            # the number inside a fill is white or ink, whichever the script picks: it reaches 4.5:1
+            self.assertGreaterEqual(max(ratio(v, "#ffffff"), ratio(v, var["ink"])), 4.5, k)
+            self.assertIn('"%s"' % v, js, "the script draws with the colour the style sheet names: %s" % k)
+        # the four issue types are one blue ramp, dark to light; no red anywhere in a chart
+        ramp = [lum(var["c-" + t]) for t in ("bug", "question", "task", "risk")]
+        self.assertEqual(ramp, sorted(ramp))
+        import colorsys
+        for v in marks.values():
+            hue, sat, _ = colorsys.rgb_to_hsv(*(int(v[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+            self.assertFalse(sat > 0.35 and (hue < 20 / 360 or hue > 335 / 360), "red is kept for prohibitions: %s" % v)
+        self.assertNotIn(var["stop"], js)
+        self.assertNotRegex(css, r"prefers-color-scheme")
+        self.assertIn("@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}", css)
+        self.assertNotRegex(css, r"@keyframes|animation:")
+        # tabs are links with aria-current; charts are SVG made by the script; nothing comes from the network
+        for mark in ('<li><a href="#overview" data-view="overview">ภาพรวม</a></li>', '<li><a href="#works" data-view="works">งาน</a></li>',
+                     '<li><a href="#issues" data-view="issues">Issue</a></li>', '<li><a href="#team" data-view="team">ทีม</a></li>',
+                     'a.setAttribute("aria-current", "page")', "document.createElementNS(SVG_NS, tag)", '"ดูเป็นตาราง"', '"พิมพ์ทุกส่วน"',
+                     "เอกสารภายใน iCE ห้ามส่งลูกค้า", "window.localStorage.setItem"):
+            self.assertIn(mark, text)
+        self.assertIsNone(re.search(r"https?:|//[a-z]|@import|<link\b|\bsrc\s*=|url\(", text, re.I))
+        self.assertIsNone(TestHouseRules.FORBIDDEN.search(text))
+        self.assertNotIn("innerHTML", js)
+
+    def test_070_synthetic_project_writes_only_where_it_is_told(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("nsteam_synth_tool", SKILL / "tools" / "synth.py")
+        synth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(synth)
+        out = self.tmp / "synth"
+        before = {k: v for k, v in os.environ.items() if k.startswith("NSTEAM_")}
+        proj = synth.build(out, works=12, issues=40, end="2026-12-07", seed=7)
+        self.assertEqual({k: v for k, v in os.environ.items() if k.startswith("NSTEAM_")}, before, "the environment is given back")
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["home", "project", "state"])
+        self.assertFalse((out / "home" / ".nsteam").exists())
+        d = self.dash_data(proj)
+        self.assertEqual((len(d["works"]), sum(len(w["issues"]) for w in d["works"]), len(d["team"]), d["warnings"]), (12, 40, 8, []))
+        self.assertEqual(d["trend"]["asof"], "2026-12-07")
+        self.assertEqual(sum(k["opened"] for k in d["trend"]["weeks"]), 40)
+        self.assertGreater(sum(k["closed"] for k in d["trend"]["weeks"]), 0)
+        self.assertGreaterEqual(len({w["stage"] for w in d["works"]}), 6)
+        self.assertTrue(any(len(w["stage_log"]) > 2 for w in d["works"]))
+        self.assertTrue(any(h["status"] == "รอรับ" for w in d["works"] for h in w["handoffs"]))
+        # the same arguments give the same project
+        again = synth.build(self.tmp / "synth2", works=12, issues=40, end="2026-12-07", seed=7)
+        d2 = self.dash_data(again)
+        strip = lambda x: json.loads(re.sub(r'"(id|key|ref)": "[^"]*"', '"\\1": ""', json.dumps(x, ensure_ascii=False)))
+        self.assertEqual(strip(d2["trend"]), strip(d["trend"]))
+        self.assertEqual([(w["id"], w["stage"], w["stage_log"], len(w["issues"])) for w in d2["works"]],
+                         [(w["id"], w["stage"], w["stage_log"], len(w["issues"])) for w in d["works"]])
+        with self.browser(proj=proj) as pg:
+            self.assertEqual(pg.evaluate("document.querySelectorAll('figure.chart svg a[href]').length > 20"), True)
+            self.assertEqual(pg.errors, [])
+
+    # ---- 0.7.0 revision 2 (review 9): history counts, days on hold, lists that match their numbers, keyboard, print
+
+    R2_DAY = "Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2026, 11, 22, 9, 0); } };"
+    R2_ROWS = """() => { for (let i = 0, b; i < 30 && (b = document.querySelector('.view .more')); i++) { b.click(); }
+                 return document.querySelectorAll('.view tbody tr:not(.grp)').length; }"""
+
+    def test_070r2_weekly_closes_and_the_count_of_7_days_ago_follow_the_history(self):
+        self.new_work()                                                                   # 2026-12-01
+        steps = [("2026-12-02T10:00", ("add", "bug", "หนึ่ง")), ("2026-12-02T11:00", ("add", "task", "สอง")),
+                 ("2026-12-06T10:00", ("close", "01")), ("2026-12-07T10:00", ("close", "02")),
+                 ("2026-12-09T10:00", ("reopen", "01")),
+                 ("2026-12-13T10:00", ("add", "risk", "สาม")),
+                 # closed, opened again and closed again inside one week: one issue closed that week
+                 ("2026-12-14T10:00", ("close", "03")), ("2026-12-14T11:00", ("reopen", "03")), ("2026-12-14T12:00", ("close", "03")),
+                 ("2026-12-17T10:00", ("close", "01")),                                    # closed again: counts again, in its week
+                 ("2026-12-18T10:00", ("reopen", "02")),
+                 ("2026-12-20T10:00", ("add", "question", "สี่")),
+                 ("2026-12-21T10:00", ("reopen", "03"))]
+        for at, s in steps:
+            self.clock = at
+            if s[0] == "add":
+                self.run_ns("track", "issue", "add", "REQ-012", "--type", s[1], "--title", s[2], ok=0)
+            elif s[0] == "close":
+                self.run_ns("track", "issue", "close", "REQ-012-FON-" + s[1], "--resolution", "แก้แล้ว", ok=0)
+            else:
+                self.run_ns("track", "issue", "reopen", "REQ-012-FON-" + s[1], ok=0)
+        self.clock = "2026-12-22T09:00"
+        self.run_ns("dashboard", ok=0)
+        d = self.dash_data()
+        t = d["trend"]
+        # an independent fold of the event files: the state of every issue at the end of a day, and the closes of a week
+        evs = sorted((e for f in (self.tdir() / "REQ-012").glob("*.jsonl") for e in map(json.loads, f.read_text(encoding="utf-8").splitlines())),
+                     key=lambda e: e.get("seq") or e["at"])
+
+        def open_on(day):
+            st = {}
+            for e in evs:
+                if e["at"][:10] <= day:
+                    if e["kind"] == "issue.add":
+                        st[e["id"]] = True
+                    elif e["kind"] in ("issue.close", "issue.reopen"):
+                        st[e["ref"]] = e["kind"] == "issue.reopen"
+            return sum(st.values())
+        closed = [len({e["ref"] for e in evs if e["kind"] == "issue.close" and k["from"] <= e["at"][:10] <= k["to"]}) for k in t["weeks"]]
+        self.assertEqual((open_on("2026-12-15"), open_on("2026-12-22"), closed[-3:]), (1, 3, [2, 1, 1]), "the oracle itself")
+        self.assertEqual((t["asof"], t["open_7d_ago"], t["open_asof"]), ("2026-12-22", 1, 3))
+        self.assertEqual([k["closed"] for k in t["weeks"]], closed)
+        self.assertEqual([(k["from"], k["opened"], k["closed"]) for k in t["weeks"][-3:]],
+                         [("2026-12-02", 2, 2), ("2026-12-09", 1, 1), ("2026-12-16", 1, 1)])
+        by = {i["id"][-2:]: i for i in d["works"][0]["issues"]}
+        self.assertEqual(by["01"]["closes"], [["2026-12-06 10:00", "2026-12-09 10:00"], ["2026-12-17 10:00", ""]])
+        self.assertEqual(by["02"]["closes"], [["2026-12-07 10:00", "2026-12-18 10:00"]])
+        self.assertEqual(len(by["03"]["closes"]), 2)
+        self.assertEqual((by["04"]["closes"], by["02"]["status"], by["02"]["closed_at"]), ([], "open", ""))
+        with self.inproc():
+            ns = self.ns()
+            import datetime
+            # pinned to another day, and an issue without its history (an older shape) still counts its standing close
+            self.assertEqual(ns.build_dashboard_data(self.proj, asof="2026-12-08")["trend"]["open_7d_ago"], 0)
+            self.assertEqual(ns.build_dashboard_data(self.proj, asof="2026-12-16")["trend"]["open_7d_ago"], 1)   # 12-09: 01 open again, 02 closed
+            bare = [{"issues": [{"raised_at": "2026-12-02 10:00", "status": "closed", "closed_at": "2026-12-20 09:00"}]}]
+            got = ns.issue_trend(bare, datetime.date(2026, 12, 22), 1)
+            self.assertEqual((got["weeks"][0]["closed"], got["open_7d_ago"], got["open_asof"]), (1, 1, 0))
+        with self.browser(init=self.R2_DAY) as pg:
+            ev = pg.evaluate
+            self.assertEqual(pg.inner_text("#kpi-delta").strip(), "+2")
+            # the base is named by its day (the end of the day 7 days before the page was built), not "7 days ago"
+            base = (dt.date.fromisoformat(t["asof"]) - dt.timedelta(days=7)).isoformat()
+            self.assertRegex(pg.inner_text("#kpi [data-kpi=open]"), r"เพิ่มขึ้นจากสิ้นวันที่ \d{1,2} \S+ \d\d \(1\)")
+            self.assertEqual(pg.get_attribute("#kpi [data-kpi=open] .kpi__sub time", "datetime"), base)
+            # each closed column opens exactly the issues it counts, also the ones that are open again
+            cols = ev("Array.from(document.querySelectorAll('#c-week svg a[href^=\"#issues?cfrom\"]')).map(a => [a.getAttribute('href'), +a.getAttribute('data-tip')])")
+            self.assertEqual([c[1] for c in cols], [2, 1, 1])
+            want = [["REQ-012-FON-01", "REQ-012-FON-02"], ["REQ-012-FON-03"], ["REQ-012-FON-01"]]
+            for (href, n), ids in zip(cols, want):
+                pg.goto(pg.base + href)
+                rows = ev("Array.from(document.querySelectorAll('#issues tbody tr')).map(r => r.cells[0].textContent.trim()).sort()")
+                self.assertEqual((rows, len(rows)), (ids, n), href)
+            self.assertIn("ถูกปิดระหว่าง 16 ธ.ค. 69 ถึง 22 ธ.ค. 69 (รวมรายการที่ถูกเปิดใหม่ภายหลัง)", pg.inner_text("#f-window"))
+            self.assertEqual(pg.errors, [])
+
+    def test_070r2_days_on_hold_are_a_stay_of_their_own(self):
+        self.new_work()                                                                   # 2026-12-01
+        self.clock = "2026-12-02T10:00"
+        self.new_handoff(FC, "--type", "FC-TC", "--work", "REQ-012", "--topic", "Spec พร้อม")
+        self.clock = "2026-12-03T10:00"
+        self.new_handoff(TC, "--type", "TC-DEV", "--to", "DAN", "--work", "REQ-012", "--topic", "TD พร้อม")
+        self.clock = "2026-12-05T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "HOLD", email=PM, ok=0)
+        self.clock = "2026-12-09T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "resume", email=PM, ok=0)
+        self.clock = "2026-12-10T09:00"
+        w = self.work()
+        self.assertEqual((w["stage"], w["stage_source"]), ("DEV_BUILD", "auto"))
+        self.assertEqual([(e["stage"], e["from"], e["to"], e["days"]) for e in w["stage_log"]],
+                         [("FC_SPEC", "2026-12-01", "2026-12-02", 1), ("TC_DESIGN", "2026-12-02", "2026-12-03", 1),
+                          ("DEV_BUILD", "2026-12-03", "2026-12-05", 2), ("HOLD", "2026-12-05", "2026-12-09", 4),
+                          ("DEV_BUILD", "2026-12-09", "", None)])
+        with self.browser("#REQ-012") as pg:                                             # the browser's day is 2026-12-10
+            rows = pg.evaluate("""Array.from(document.querySelectorAll('#work-rail > li')).map(li => [li.dataset.pos || li.dataset.stage, li.dataset.days || '',
+                li.querySelectorAll('.gantt__track i').length, li.className, li.innerText.replace(/\\s+/g, ' ')])""")
+            dev, hold = rows[2], rows[-1]
+            self.assertEqual(dev[:4], ["3", "3", 2, "is-current"], "2 days before the hold and 1 day since: the 4 days on hold are not in it")
+            self.assertIn("3 วัน ถึงวันนี้", dev[4])
+            self.assertIn("รวม 2 รอบ", dev[4])
+            self.assertEqual(hold[:4], ["HOLD", "4", 1, "is-hold"])
+            self.assertIn("เคยอยู่สถานะนี้", hold[4])
+            self.assertIn("4 วัน", hold[4])
+            self.assertEqual(pg.errors, [])
+        # a handoff sent while the work is on hold starts no stay until the PM lets the work go on
+        self.clock = "2026-12-11T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "HOLD", email=PM, ok=0)
+        self.clock = "2026-12-12T10:00"
+        self.new_handoff(DEV, "--type", "DEV-TC", "--work", "REQ-012", "--topic", "ขอ Review")
+        w = self.work()
+        self.assertEqual((w["stage"], [(e["stage"], e["from"], e["days"]) for e in w["stage_log"]][-2:]),
+                         ("HOLD", [("DEV_BUILD", "2026-12-09", 2), ("HOLD", "2026-12-11", None)]))
+        self.clock = "2026-12-14T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "resume", email=PM, ok=0)
+        w = self.work()
+        self.assertEqual((w["stage"], [(e["stage"], e["from"], e["days"]) for e in w["stage_log"]][-3:]),
+                         ("TC_REVIEW", [("DEV_BUILD", "2026-12-09", 2), ("HOLD", "2026-12-11", 3), ("TC_REVIEW", "2026-12-14", None)]))
+        # cancelled after a hold: the hold ends there
+        self.clock = "2026-12-15T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "HOLD", email=PM, ok=0)
+        self.clock = "2026-12-16T10:00"
+        self.run_ns("track", "stage", "REQ-012", "--set", "CANCELLED", email=PM, ok=0)
+        w = self.work()
+        self.assertEqual((w["stage"], [(e["stage"], e["from"], e["days"]) for e in w["stage_log"]][-3:]),
+                         ("CANCELLED", [("TC_REVIEW", "2026-12-14", 1), ("HOLD", "2026-12-15", 1), ("CANCELLED", "2026-12-16", None)]))
+
+    def test_070r2_the_list_behind_a_number_is_the_set_it_counted(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        d = self.dash_data()
+        # the reader chose the board last time
+        with self.browser(init="try { localStorage.setItem('nsteam-dash-works-view', 'board'); } catch (e) {}") as pg:
+            ev = pg.evaluate
+            rows = lambda: ev(self.R2_ROWS)
+            # B4: a card that shows 0 opens an empty list that still says for whom
+            pg.goto(pg.base + "#team")
+            cards = ev("Array.from(document.querySelectorAll('.person')).map(c => [c.dataset.code, c.querySelector('h3 a').getAttribute('href'), +c.querySelectorAll('dd')[1].textContent])")
+            self.assertEqual(sorted(c[0] for c in cards if c[2] == 0), ["FC", "FON", "PIM"])
+            for code, href, n in cards:
+                pg.goto(pg.base + href)
+                self.assertEqual((rows(), ev("document.getElementById('f-assignee').value"), ev("location.hash")), (n, code, href), code)
+            pg.goto(pg.base + "#issues?assignee=PIM")
+            self.assertTrue(pg.inner_text("#issues .count").startswith("พบ 0 จาก 500 รายการ"))
+            self.assertIn("ไม่มี Issue ตรงกับตัวกรองที่เลือก (ผู้รับผิดชอบ: Pim (PIM))", pg.inner_text("#issues .empty"))
+            pg.goto(pg.base + "#issues?assignee=tee&work=REQ-999")                        # other case | a work ID without issues
+            self.assertEqual((ev("document.getElementById('f-assignee').value"), ev("document.getElementById('f-work').value"), rows()), ("TEE", "REQ-999", 0))
+            self.assertIn("รหัสงาน: REQ-999", pg.inner_text("#issues .empty"))
+            pg.goto(pg.base + "#issues?type=nonsense")                                    # a value that is no choice at all is no filter
+            self.assertEqual((ev("document.getElementById('f-type').value"), ev("location.hash")), ("", "#issues?type=nonsense"))
+            # B5: with closed issues shown, every part of the due bar still opens the open issues it counted
+            for due in ("overdue", "week", "later"):
+                pg.goto(pg.base + "#issues?closed=1")
+                n = int(pg.get_attribute("#issues .duebar a[data-due=%s]" % due, "data-tip"))
+                pg.click("#issues .duebar a[data-due=%s]" % due)
+                self.assertEqual((ev("location.hash"), rows()), ("#issues?closed=1&due=" + due, n), due)
+                self.assertEqual(ev("document.querySelectorAll('#issues tbody tr.is-closed, #issues tbody .tag--past').length"), 0, due)
+            no_due = self.tdir() / "REQ-001" / "PIM.jsonl"                                # two issues without a due date: one open, one closed
+            mk = lambda n, **kw: json.dumps(dict({"v": 1, "id": "nd-%d" % n, "at": "2026-11-21T10:%02d:00+07:00" % n, "by": "PIM", "agent": "claude", "work": "REQ-001"}, **kw), ensure_ascii=False) + "\n"
+            no_due.write_text(mk(1, kind="issue.add", issue="REQ-001-PIM-01", type="bug", title="ไม่มีกำหนด เปิด", detail="", assignee="", due="", severity="low", source="")
+                              + mk(2, kind="issue.add", issue="REQ-001-PIM-02", type="bug", title="ไม่มีกำหนด ปิด", detail="", assignee="", due="", severity="low", source="")
+                              + mk(3, kind="issue.close", ref="nd-2", issue="REQ-001-PIM-02", resolution="เสร็จ"), encoding="utf-8")
+            self.run_ns("dashboard", ok=0)
+            pg.goto(pg.base + "#issues?closed=1")
+            pg.reload()
+            self.assertEqual(pg.get_attribute("#issues .duebar a[data-due=none]", "data-tip"), "1")
+            pg.click("#issues .duebar a[data-due=none]")
+            self.assertEqual((ev("location.hash"), rows()), ("#issues?closed=1&due=none", 1), "the closed issue without a due date is not in it")
+            self.assertEqual(pg.inner_text("#issues tbody tr th").strip(), "REQ-001-PIM-01")
+            # B6: every number and mark that leads to the works view opens the table with exactly that many rows
+            pg.goto(pg.base + "#works")
+            self.assertEqual(ev("document.querySelectorAll('#board').length"), 1, "the plain list is the board the reader chose")
+            links = []
+            for part in ("#overview", "#team"):
+                pg.goto(pg.base + part)
+                links += ev("""Array.from(document.querySelectorAll('.view a[href^="#works?"]')).map(a => [a.getAttribute('href'),
+                    a.getAttribute('data-tip') || ((a.getAttribute('aria-label') || '').match(/ทั้งหมด (\\d+)/) || [])[1] || a.textContent.trim()])""")
+            links = [(h, int(n)) for h, n in links if re.fullmatch(r"\d+", n or "")]
+            self.assertGreaterEqual(len({h for h, _ in links}), 10)
+            self.assertIn(("#works?stage=1", 100), links)
+            self.assertIn(("#works?stage=3", 0), links)
+            for href, n in links:
+                pg.goto(pg.base + href)
+                self.assertEqual((ev("document.querySelectorAll('#board').length"), rows(), ev("location.hash")), (0, n, href), href)
+            pg.goto(pg.base + "#works?stage=3")                                           # 0 works: empty, and the filter is named
+            self.assertIn("ขั้น: 3. พัฒนา", pg.inner_text("#works .count"))
+            self.assertEqual(ev("document.querySelectorAll('#works .empty').length"), 1)
+            # the board, when the address asks for it, applies the stage filter as well
+            pg.goto(pg.base + "#works?stage=1&view=board")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#board .col__n')).map(e => parseInt(e.textContent, 10))"), [100, 0, 0, 0, 0, 0, 0, 0])
+            pg.goto(pg.base + "#works?stage=2&view=board")
+            self.assertEqual(ev("document.querySelectorAll('#board .card').length"), 0)
+            self.assertIn("บอร์ดแสดง 0 จาก 100 งานที่ติดตาม | ขั้น: 2. Technical Design", pg.inner_text("#works .count"))
+            self.assertEqual(ev("getComputedStyle(document.getElementById('w-stage')).display !== 'none' && !document.getElementById('w-stage').closest('[hidden]')"), True)
+            # a filter chosen on the remembered board keeps the board, and says so in the address
+            pg.goto(pg.base + "#works")
+            pg.select_option("#w-f", "active")
+            self.assertEqual((ev("location.hash"), ev("document.querySelectorAll('#board').length")), ("#works?f=active&view=board", 1))
+            self.assertEqual(pg.errors, [])
+        self.assertEqual(len(d["works"]), 100)
+
+    def test_070r2_keyboard_zero_marks_focus_and_due_bar_contrast(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        with self.browser() as pg:
+            ev = pg.evaluate
+            # C7: a weekly point of 0 is a picture with a name: no link, no tab stop, no pointer; its number is in the table
+            zero = ev("""Array.from(document.querySelectorAll('#c-week svg > g')).map(g => [g.getAttribute('role'), g.getAttribute('aria-label').endsWith(' 0 รายการ'), g.hasAttribute('tabindex'),
+                         g.hasAttribute('data-tip'), g.tabIndex, getComputedStyle(g).cursor, g.querySelector('text').textContent])""")
+            self.assertEqual(len(zero), 14)
+            self.assertEqual({json.dumps(z, ensure_ascii=False) for z in zero}, {json.dumps(["img", True, False, False, -1, "auto", "0"], ensure_ascii=False)})
+            self.assertEqual(ev("document.querySelectorAll('#app svg [data-tip=\"0\"]').length"), 0)
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#app svg a')).filter(a => a.getAttribute('data-tip') === '0' || !a.getAttribute('href')).length"), 0)
+            pg.focus("#c-week .linkbtn")
+            stops = []
+            for _ in range(4):
+                pg.keyboard.press("Tab")
+                stops.append(ev("document.activeElement.getAttribute('href') || document.activeElement.id || document.activeElement.localName"))
+            self.assertEqual(stops[:2], ["#issues?closed=1&from=2026-11-18&to=2026-11-24", "#issues?cfrom=2026-11-18&closed=1&cto=2026-11-24"], "the two points with a value")
+            self.assertNotIn("g", stops)
+            self.assertEqual(ev("document.activeElement.closest('#c-week') === null"), True, "after them the focus has left the chart")
+            pg.click("#c-week .linkbtn")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('#c-week table td.num')).filter(c => c.textContent === '0').length"), 14)
+            # a bar of 0 has no mark; its name opens the empty filtered list
+            self.assertEqual(ev("document.querySelectorAll('#c-stage svg a[href=\"#works?stage=3\"]').length"), 1)
+            # C8: whatever opens a view, the focus is on the heading of that view
+            for sel, part, view in (("#kpi [data-kpi=wait] a", "#overview?all=1&todo=wait", "overview"), ("#kpi [data-kpi=open] a", "#issues", "issues"),
+                                    ("#kpi [data-kpi=works] .kpi__sub a", "#works?f=active", "works"), ("#c-due svg a", "#issues?type=bug", "issues"),
+                                    ("#c-load svg a", None, "issues"), ("#today tbody a", None, "work")):
+                pg.goto(pg.base + "#team")
+                pg.at("#team", "team")
+                pg.goto(pg.base + "#overview")
+                pg.at("#overview", "overview")
+                pg.focus(sel)
+                pg.keyboard.press("Enter")
+                pg.wait_for_function("v => document.querySelector('.view').id === v && document.activeElement === document.querySelector('.view h2')", arg=view)
+                if part:
+                    self.assertEqual(ev("location.hash"), part)
+                self.assertEqual(ev("[document.activeElement.localName, document.activeElement.id]"), ["h2", view + "-h"], sel)
+            # back and forward over 5 routes: the heading of the view has the focus every time
+            routes = [("#works", "works"), ("#issues?type=bug", "issues"), ("#team", "team"), ("#REQ-042", "work"), ("#overview?all=1&todo=wait", "overview")]
+            pg.goto(pg.base + "#overview")
+            for part, view in routes:
+                ev("h => { location.hash = h; }", part)
+                pg.at(part, view)
+            for part, view in reversed(routes[:-1]):
+                pg.go_back()
+                pg.at(part, view)
+            for part, view in routes[1:]:
+                pg.go_forward()
+                pg.at(part, view)
+            # C9: the due bar, from computed styles, in every state: marks 3:1 against the page, the words on them 4.5:1
+            measure = """() => { const rgb = c => (c.match(/[\\d.]+/g) || []).map(Number);
+                const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+                const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+                const mix = (f, b, o) => f.slice(0, 3).map((v, i) => v * o + b[i] * (1 - o));
+                const page = rgb(getComputedStyle(document.body).backgroundColor);
+                return Array.from(document.querySelectorAll('#issues .duebar a')).map(a => { const m = a.querySelector('.mark'), t = a.querySelector('text'), sm = getComputedStyle(m);
+                    let o = 1; for (let e = m; e && e.id !== 'issues'; e = e.parentElement) { o *= +getComputedStyle(e).opacity; }
+                    const fill = mix(rgb(sm.fill), page, o);
+                    let ot = 1; for (let e = t; e && e.id !== 'issues'; e = e.parentElement) { ot *= +getComputedStyle(e).opacity; }
+                    return {due: a.dataset.due, pressed: a.getAttribute('aria-pressed'), mark: ratio(fill, page), text: t ? ratio(mix(rgb(getComputedStyle(t).fill), fill, ot), fill) : 99,
+                            opacity: o * ot, h: +m.getAttribute('height'), stroke: sm.stroke, sw: parseFloat(sm.strokeWidth)}; }); }"""
+            for due in ("", "overdue", "week", "later"):
+                pg.goto(pg.base + "#issues" + ("?due=" + due if due else ""))
+                pg.at("#issues" + ("?due=" + due if due else ""), "issues")
+                got = ev(measure)
+                self.assertEqual([g["due"] for g in got], ["overdue", "week", "later"], due)
+                for g in got:
+                    self.assertEqual(g["opacity"], 1, (due, g))
+                    self.assertGreaterEqual(g["mark"], 3.0, (due, g))
+                    self.assertGreaterEqual(g["text"], 4.5, (due, g))
+                    # the state is carried by the shape, not by a fade: chosen = full height with an ink frame, the others lower
+                    want = (28, "none") if not due else (26, "rgb") if g["due"] == due else (18, "none")
+                    self.assertEqual((g["h"], g["stroke"][:3] if g["stroke"] != "none" else "none"), want, (due, g))
+                    self.assertEqual(g["pressed"], "true" if g["due"] == due else "false")
+                    if g["due"] == due:
+                        self.assertEqual(g["sw"], 2)
+            self.assertEqual(pg.errors, [])
+
+    def pdf_rows(self, pg, **kw):
+        """Print the open view with Chromium and say on which pages each table row came out: every cell of a row
+        gets a mark before its first and after its last text, 1px high. Returns (pages, {row: pages}, text)."""
+        try:
+            import fitz
+        except ImportError:
+            self.skipTest("no PDF reader here (PyMuPDF)")
+        n = pg.evaluate("""() => { let n = 0; document.querySelectorAll('.view tbody tr').forEach(tr => { n++;
+            const mk = t => { const s = document.createElement('span'); s.textContent = t; s.style.cssText = 'font-size:1px;line-height:0;color:#fff'; return s; };
+            Array.from(tr.cells).forEach(c => { c.insertBefore(mk('[[S' + n + ']]'), c.firstChild); c.appendChild(mk('[[E' + n + ']]')); }); }); return n; }""")
+        doc = fitz.open(stream=pg.pdf(format="A4", landscape=True, print_background=True, **kw), filetype="pdf")
+        where, text = {}, []
+        for no, page in enumerate(doc):
+            text.append(page.get_text())
+            for m in re.finditer(r"\[\[[SE](\d+)\]\]", text[-1]):
+                where.setdefault(int(m.group(1)), set()).add(no)
+        self.assertEqual(len(where), n, "every row is on paper")
+        return doc, where, "\n".join(text)
+
+    def test_070r2_print_in_chromium_keeps_rows_whole(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        note = "เอกสารภายใน iCE ห้ามส่งลูกค้า"
+        # Chromium tells the page "before print" and "after print" around page.pdf, as a real print does. The page
+        # also has a 500 ms way back for browsers whose print() returns at once and tells nothing; here print() is
+        # a counter, so that timer is left out, or it could put the screen back in the middle of the PDF.
+        keep = "window.__st = window.setTimeout; window.setTimeout = function (f, ms) { return ms === 500 ? 0 : window.__st.apply(window, arguments); };"
+        with self.browser("#issues", init=keep) as pg:
+            ev = pg.evaluate
+            split = lambda where: sorted(k for k, v in where.items() if len(v) > 1)
+            # D10: the issue view after "show more", every row on one page
+            pg.click("#issues .more")
+            pg.emulate_media(media="print")
+            ev("window.dispatchEvent(new Event('beforeprint'))")
+            self.assertEqual(ev("document.querySelectorAll('#issues tbody tr').length"), 375)
+            doc, where, text = self.pdf_rows(pg)
+            self.assertGreater(len(doc), 10)
+            self.assertEqual((len(where), split(where)), (375, []))
+            self.assertIn(note, text)
+            for chrome in ("ล้างตัวกรอง", "พิมพ์หน้านี้", "แสดงอีก", "ดูเป็นตาราง"):
+                self.assertNotIn(chrome, text)
+            self.assertEqual(ev("['.tabs', '.filters', '#btn-print'].map(s => getComputedStyle(document.querySelector(s)).display)"), ["none"] * 3)
+            self.assertEqual(ev("getComputedStyle(document.querySelector('#issues tbody tr')).breakInside"), "avoid")
+            # the check can see a split: a row that is forced over two pages is reported
+            ev("window.dispatchEvent(new Event('beforeprint'))")           # page.pdf has told the page "after print"
+            ev("""() => { const c = document.querySelector('#issues tbody tr:nth-child(3)'); c.style.breakInside = 'auto';
+                   const d = document.createElement('div'); d.style.breakBefore = 'page'; d.textContent = 'x'; c.cells[2].insertBefore(d, c.cells[2].lastChild); }""")
+            _, where, _ = self.pdf_rows(pg)
+            self.assertEqual(split(where), [3])
+            ev("window.dispatchEvent(new Event('afterprint'))")
+            pg.emulate_media(media="screen")
+            # one work item: the stage timeline and its tables
+            pg.goto(pg.base + "#REQ-042")
+            pg.at("#REQ-042", "work")
+            pg.emulate_media(media="print")
+            ev("window.dispatchEvent(new Event('beforeprint'))")
+            doc, where, text = self.pdf_rows(pg)
+            self.assertEqual(split(where), [])
+            for words in (note, "REQ-042", "ลำดับขั้นของงาน", "1. Functional Spec", "ประวัติการเปลี่ยนแปลง"):
+                self.assertIn(words, text)
+            self.assertNotIn("กลับไปรายการงาน", text)
+            self.assertNotIn("พิมพ์งานนี้", text)
+            bars = [d for d in doc[0].get_drawings() if d.get("fill") and all(abs(a - b) < 0.02 for a, b in zip(d["fill"], (30 / 255, 102 / 255, 164 / 255)))]
+            self.assertGreaterEqual(len(bars), 1, "the bar of the current stage is printed in its colour")
+            ev("window.dispatchEvent(new Event('afterprint'))")
+            pg.emulate_media(media="screen")
+            # every part: the four views, the charts with their numbers, no navigation
+            pg.goto(pg.base + "#overview")
+            pg.at("#overview", "overview")
+            pg.click("#btn-print-all")
+            pg.emulate_media(media="print")
+            self.assertEqual(ev("Array.from(document.querySelectorAll('.view')).map(v => v.id)"), ["overview", "works", "issues", "team"])
+            doc, where, text = self.pdf_rows(pg)
+            self.assertEqual(split(where), [])
+            self.assertGreaterEqual(len(where), 100 + 375)
+            for words in (note, "งานในแต่ละขั้น", "Issue ที่เปิดใหม่และที่ปิด รายสัปดาห์", "Issue ที่เปิดอยู่ต่อคน", "1 Functional Spec"):
+                self.assertIn(words, text)
+            self.assertNotIn("พิมพ์ทุกส่วน", text)
+            marks = sum(1 for d in doc[0].get_drawings() + doc[1].get_drawings() if d.get("fill") and d["fill"] != (1.0, 1.0, 1.0))
+            self.assertGreater(marks, 20, "the charts are drawn on paper")
+            self.assertEqual(pg.errors, [])
+
+    def test_070r2_first_paint_and_view_switches_are_fast_and_ask_the_network_for_nothing(self):
+        self.big_project()
+        self.run_ns("dashboard", ok=0)
+        watch = ("window.__long = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) { window.__long.push(e.duration); } })"
+                 ".observe({type: 'longtask', buffered: true}); } catch (e) {}")
+        with self.browser(init=watch) as pg:
+            ev = pg.evaluate
+            asked = []
+            pg.on("request", lambda r: asked.append(r.url))
+            pg.reload()
+            pg.wait_for_function("performance.getEntriesByName('first-contentful-paint').length > 0")
+            fcp = ev("performance.getEntriesByName('first-contentful-paint')[0].startTime")
+            self.assertLess(fcp, 2000, "first contentful paint of 100 works and 500 issues, no throttle")
+            took = {}
+            for name, sel, wait in (("works", "#tabs [data-view=works]", "#works-h"), ("board", "#v-board", "#board"), ("issues", "#tabs [data-view=issues]", "#issues-h"),
+                                    ("filter", "#f-type", "#issues .count"), ("team", "#tabs [data-view=team]", "#team-h"), ("overview", "#tabs [data-view=overview]", "#overview-h")):
+                took[name] = ev("""async ([name, sel, wait]) => { const e = document.querySelector(sel), t = performance.now();
+                    if (name === 'filter') { e.value = 'bug'; e.dispatchEvent(new Event('change', {bubbles: true})); } else { e.click(); }
+                    while (!document.querySelector(wait)) { await new Promise(requestAnimationFrame); }
+                    await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+                    return performance.now() - t; }""", [name, sel, wait])
+            self.assertLess(max(took.values()), 1000, took)
+            self.assertEqual([d for d in ev("window.__long") if d > 1000], [])
+            self.assertEqual([u for u in asked if not u.startswith("file:")], [], "no request leaves the file")
+            self.assertEqual(len(asked), 1, asked)
+            self.assertEqual(pg.errors, [])
 
 
 class TestHouseRules(unittest.TestCase):
@@ -2243,8 +3193,8 @@ class TestHouseRules(unittest.TestCase):
         for ref in re.findall(r"`((?:references|templates|scripts)/[^`\s]+)`", text):
             self.assertTrue((SKILL / ref).exists(), ref)
 
-    def test_version_is_0_6_5(self):
-        self.assertEqual((SKILL / "VERSION").read_text(encoding="utf-8").strip(), "0.6.5")
+    def test_version_is_0_7_0(self):
+        self.assertEqual((SKILL / "VERSION").read_text(encoding="utf-8").strip(), "0.7.0")
 
     def test_no_placeholders_left_unrendered(self):
         known = {"PROJECT_NAME", "DATE", "FOLDER_MAP", "MODE_NOTE", "TOPIC", "STATUS", "TYPE", "TYPE_TITLE", "GATE",

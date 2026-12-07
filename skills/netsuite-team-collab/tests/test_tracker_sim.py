@@ -1841,7 +1841,7 @@ class Sim(unittest.TestCase):
         self.assertEqual([sel.strip() for sel, _ in rules], [".brandbar__internal"])
         self.assertIn("ห้ามส่งลูกค้า", text)
         self.assertNotIn("tag--stop", text)
-        for rule in (".mk--bug{background:var(--ink);border-radius:50%}", ".sev-critical{font-weight:700;color:var(--hold)}",
+        for rule in (".mk--bug{background:var(--c-bug);border-radius:50%}",      # 0.7.0: the shape stays, the fill is the blue ramp of the charts ".sev-critical{font-weight:700;color:var(--hold)}",
                      ".tag--alert{border-color:var(--hold);color:var(--paper);background:var(--hold)}"):
             self.assertIn(rule, css)
         self.assertIn('class: "tag tag--hold", style: "margin-left:.45rem", text: "ไม่พบไฟล์"', js)
